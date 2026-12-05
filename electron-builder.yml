@@ -4,6 +4,7 @@ copyright: Copyright © 2026 RiemannChow
 directories:
   buildResources: build
   output: release
+artifactName: Intent-Keeper-${version}-${arch}.${ext}
 files:
   - out/**/*
   - package.json
