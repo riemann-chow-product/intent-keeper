@@ -1,0 +1,325 @@
+import type {
+  AttentionDebt,
+  AttentionEvent,
+  Category,
+  HourBucket,
+  Insight,
+  InterruptSource,
+  Ledger,
+  LedgerApp,
+  LedgerDay,
+  RecoveryPlan,
+  Report,
+  Session,
+  TimelineSegment
+} from '../../shared/types'
+import { recoveryFor } from './policy'
+
+const INVEST: Category[] = ['focus', 'reference']
+const HARVEST: Category[] = ['social', 'video', 'shopping', 'news']
+
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return `${h} 小时 ${m} 分`
+  if (m > 0) return `${m} 分 ${s} 秒`
+  return `${s} 秒`
+}
+
+function shortDuration(ms: number): string {
+  const minutes = ms / 60000
+  if (minutes >= 60) return `${(minutes / 60).toFixed(1)} 小时`
+  if (minutes >= 1) return `${Math.round(minutes)} 分钟`
+  return `${Math.round(ms / 1000)} 秒`
+}
+
+function dayKey(ts: number): string {
+  const d = new Date(ts)
+  const m = `${d.getMonth() + 1}`.padStart(2, '0')
+  const day = `${d.getDate()}`.padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
+export function buildReport(session: Session, events: AttentionEvent[], now = Date.now()): Report {
+  const endedAt = session.endedAt ?? now
+  const switches = events.filter((e) => e.type === 'switch' && e.ms != null)
+  const totalMs = Math.max(0, endedAt - session.startedAt)
+
+  let inIntentMs = 0
+  let outIntentMs = 0
+  let longestStreakMs = 0
+  let streak = 0
+  const interruptMap = new Map<string, InterruptSource>()
+
+  for (const event of switches) {
+    const ms = event.ms ?? 0
+    if (event.inIntent) {
+      inIntentMs += ms
+      streak += ms
+      longestStreakMs = Math.max(longestStreakMs, streak)
+    } else {
+      outIntentMs += ms
+      streak = 0
+      const key = event.bundleId || event.app || 'unknown'
+      const existing = interruptMap.get(key)
+      if (existing) {
+        existing.count += 1
+        existing.ms += ms
+      } else {
+        interruptMap.set(key, {
+          app: event.app ?? '未知应用',
+          bundleId: event.bundleId ?? '',
+          category: event.category ?? 'unknown',
+          count: 1,
+          ms
+        })
+      }
+    }
+  }
+
+  const accounted = inIntentMs + outIntentMs
+  const consistency = accounted > 0 ? inIntentMs / accounted : 0
+  const switchesCount = switches.length
+  const avgDwellMs = switchesCount > 0 ? accounted / switchesCount : totalMs
+  const topInterrupters = [...interruptMap.values()].sort((a, b) => b.count - a.count || b.ms - a.ms).slice(0, 4)
+
+  const timeline: TimelineSegment[] = []
+  for (const event of switches) {
+    const ms = event.ms ?? 0
+    if (ms < 1500) continue
+    const segment: TimelineSegment = {
+      start: event.at,
+      end: event.at + ms,
+      app: event.app ?? '未知',
+      category: event.category ?? 'unknown',
+      inIntent: Boolean(event.inIntent)
+    }
+    const last = timeline[timeline.length - 1]
+    if (last && last.app === segment.app && last.inIntent === segment.inIntent && segment.start - last.end < 2000) {
+      last.end = segment.end
+    } else {
+      timeline.push(segment)
+    }
+  }
+
+  const outVisits = switches.filter((e) => !e.inIntent).length
+  const dwellScore = Math.min(1, avgDwellMs / 240_000) * 18
+  const controlScore = Math.max(0, 20 - outVisits * 2.5)
+  const score = Math.round(Math.min(100, consistency * 62 + dwellScore + controlScore))
+
+  const insights: Insight[] = []
+  const top = topInterrupters[0]
+  const topApp = top?.app ?? ''
+
+  if (consistency >= 0.85) {
+    insights.push({
+      title: '上下文保护住了',
+      body: `${Math.round(consistency * 100)}% 的时间留在了声明的意图里，最长一次连续 ${shortDuration(longestStreakMs)} 没有切走。`,
+      tone: 'good'
+    })
+  } else if (consistency >= 0.6) {
+    insights.push({
+      title: '意图一致性偏低',
+      body: `只有 ${Math.round(consistency * 100)}% 的时间在意图内，${topApp ? `${topApp} 是最大的漏点` : '切换比较零散'}。`,
+      tone: 'warn'
+    })
+  } else {
+    insights.push({
+      title: '这段守门基本没守住',
+      body: `${Math.round(consistency * 100)}% 的时间在意图外。要么意图定得太窄，要么这段本来就不该开始——下次把意图写成一件 30 分钟内能完成的事。`,
+      tone: 'warn'
+    })
+  }
+
+  if (top) {
+    insights.push({
+      title: `${top.app} 打断了 ${top.count} 次`,
+      body: `累计 ${shortDuration(top.ms)}，平均每次 ${shortDuration(top.ms / top.count)}。这类入口建议整段延迟，而不是每次单独判断。`,
+      tone: 'warn'
+    })
+  }
+
+  if (switchesCount > 0 && avgDwellMs < 90_000) {
+    insights.push({
+      title: '切换过碎',
+      body: `平均每次只停留 ${shortDuration(avgDwellMs)}。频繁切换比长时间分心更贵：每次都要重新加载上下文，且容易漏掉细节。`,
+      tone: 'warn'
+    })
+  }
+
+  if (session.gateShown > 0) {
+    insights.push({
+      title: `守门触发 ${session.gateShown} 次，你延迟了 ${session.delayed} 次`,
+      body:
+        session.allowedOnce > session.delayed
+          ? '你更多选择「只放 5 分钟」——短时放行容易变成多次回头，下次可以试试整段延迟。'
+          : '延迟生效得不错：把打断攒到结束后统一处理，比每次中断再恢复便宜得多。',
+      tone: session.allowedOnce > session.delayed ? 'info' : 'good'
+    })
+  } else if (totalMs > 15 * 60_000) {
+    insights.push({
+      title: '整段没有触发守门',
+      body: '说明你在意图内工作，或者守门范围偏松。想更严格的话，把通讯类也改成「先问再放」。',
+      tone: 'info'
+    })
+  }
+
+  if (session.whitelisted > 0) {
+    insights.push({
+      title: `本次会话有 ${session.whitelisted} 个应用被加入白名单`,
+      body: '白名单会随会话结束失效。如果同一个应用每次都被放行，说明它其实是工作流的一部分，可以在设置里设成常驻放行。',
+      tone: 'info'
+    })
+  }
+
+  const recoveryBase = recoveryFor(session.archetype)
+  const recovery: RecoveryPlan = {
+    title: recoveryBase.title,
+    minutes: consistency < 0.6 ? 15 : consistency < 0.8 ? 12 : 10,
+    steps: recoveryBase.steps
+  }
+
+  return {
+    sessionId: session.id,
+    intent: session.intent,
+    archetype: session.archetype,
+    archetypeLabel: session.policy.archetypeLabel,
+    startedAt: session.startedAt,
+    endedAt,
+    plannedMs: session.plannedMs,
+    totalMs,
+    inIntentMs,
+    outIntentMs,
+    consistency,
+    switches: switchesCount,
+    avgDwellMs,
+    longestStreakMs,
+    gateShown: session.gateShown,
+    delayed: session.delayed,
+    allowedOnce: session.allowedOnce,
+    whitelisted: session.whitelisted,
+    score,
+    topInterrupters,
+    timeline,
+    insights,
+    recovery
+  }
+}
+
+const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+export function buildLedger(sessions: Session[], events: AttentionEvent[], now = Date.now()): Ledger {
+  const days: LedgerDay[] = []
+  const startOfToday = new Date(now)
+  startOfToday.setHours(0, 0, 0, 0)
+  const windowStart = startOfToday.getTime() - 6 * 86400_000
+
+  for (let i = 0; i < 7; i++) {
+    const dayStart = windowStart + i * 86400_000
+    const dayEnd = dayStart + 86400_000
+    const daySessions = sessions.filter((s) => {
+      const ts = s.endedAt ?? s.startedAt
+      return ts >= dayStart && ts < dayEnd
+    })
+    let inMs = 0
+    let outMs = 0
+    for (const session of daySessions) {
+      const report = buildReport(session, events.filter((e) => e.sessionId === session.id))
+      inMs += report.inIntentMs
+      outMs += report.outIntentMs
+    }
+    const accounted = inMs + outMs
+    const d = new Date(dayStart)
+    days.push({
+      date: dayKey(dayStart),
+      label: `${d.getMonth() + 1}/${d.getDate()}`,
+      inIntentMs: inMs,
+      outIntentMs: outMs,
+      sessions: daySessions.length,
+      consistency: accounted > 0 ? inMs / accounted : 0
+    })
+  }
+
+  const recent = sessions.filter((s) => (s.endedAt ?? s.startedAt) >= windowStart)
+  const recentIds = new Set(recent.map((s) => s.id))
+  const windowEvents = events.filter((e) => recentIds.has(e.sessionId) && e.type === 'switch' && e.ms != null)
+
+  const appMap = new Map<string, LedgerApp>()
+  const hours: HourBucket[] = Array.from({ length: 24 }, (_, hour) => ({ hour, inMs: 0, outMs: 0 }))
+  let totalIn = 0
+  let totalOut = 0
+
+  for (const event of windowEvents) {
+    const ms = event.ms ?? 0
+    const key = event.bundleId || event.app || 'unknown'
+    const category = event.category ?? 'unknown'
+    const hour = new Date(event.at).getHours()
+    if (event.inIntent) {
+      hours[hour].inMs += ms
+      totalIn += ms
+    } else {
+      hours[hour].outMs += ms
+      totalOut += ms
+    }
+    if (category === 'system') continue
+    const existing = appMap.get(key)
+    if (existing) {
+      existing.ms += ms
+      if (!event.inIntent) existing.outMs += ms
+      existing.visits += 1
+    } else {
+      appMap.set(key, {
+        app: event.app ?? '未知应用',
+        bundleId: event.bundleId ?? '',
+        category,
+        ms,
+        outMs: event.inIntent ? 0 : ms,
+        visits: 1,
+        kind: INVEST.includes(category) ? 'invest' : HARVEST.includes(category) ? 'harvest' : 'recover'
+      })
+    }
+  }
+
+  const apps = [...appMap.values()].sort((a, b) => b.ms - a.ms).slice(0, 9)
+  const accounted = totalIn + totalOut
+
+  const debt: AttentionDebt[] = hours
+    .map((bucket) => {
+      const hourEvents = windowEvents.filter((e) => new Date(e.at).getHours() === bucket.hour && !e.inIntent)
+      const byApp = new Map<string, number>()
+      for (const event of hourEvents) {
+        byApp.set(event.app ?? '未知', (byApp.get(event.app ?? '未知') ?? 0) + (event.ms ?? 0))
+      }
+      const topApp = [...byApp.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+      return { hour: bucket.hour, outMs: bucket.outMs, topApp }
+    })
+    .filter((item) => item.outMs > 60_000)
+    .sort((a, b) => b.outMs - a.outMs)
+    .slice(0, 3)
+
+  const first = new Date(windowStart)
+  const last = new Date(windowStart + 6 * 86400_000)
+  const weekLabel = `${first.getMonth() + 1}/${first.getDate()} – ${last.getMonth() + 1}/${last.getDate()}`
+
+  return {
+    days,
+    apps,
+    hours,
+    totalMs: accounted,
+    inIntentMs: totalIn,
+    outIntentMs: totalOut,
+    consistency: accounted > 0 ? totalIn / accounted : 0,
+    sessions: recent.length,
+    debt,
+    weekLabel
+  }
+}
+
+export function weekdayLabel(date: string): string {
+  const d = new Date(`${date}T00:00:00`)
+  return WEEKDAY[d.getDay()]
+}
+
+export { shortDuration, dayKey }
