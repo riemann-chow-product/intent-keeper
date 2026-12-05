@@ -1,0 +1,169 @@
+import { useState } from 'react'
+import type { Report } from '@shared/types'
+import { dateLabel, human, pct, timeRange } from '../lib/format'
+import { Donut, TimelineStrip } from './charts'
+
+interface Props {
+  report: Report
+  onNewSession: () => void
+  onOpenLedger: () => void
+}
+
+export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
+  const [recovered, setRecovered] = useState(false)
+  const maxCount = Math.max(1, ...report.topInterrupters.map((item) => item.count))
+
+  return (
+    <div className="content fade-in">
+      <div className="eyebrow">注意力切换报告 · {dateLabel(report.startedAt)}</div>
+      <h1 className="page-title" style={{ fontSize: 22, marginTop: 14, lineHeight: 1.45, maxWidth: 720 }}>
+        {report.intent}
+      </h1>
+      <p className="page-sub">
+        {timeRange(report.startedAt, report.endedAt)} · {human(report.totalMs)} · {report.archetypeLabel}
+      </p>
+
+      <div className="card" style={{ marginTop: 24 }}>
+        <div className="score-row">
+          <div className="donut-wrap">
+            <Donut value={report.consistency} score={report.score} />
+            <div className="donut-center">
+              <div className="donut-score num">{report.score}</div>
+              <div className="donut-label">守门评分</div>
+            </div>
+          </div>
+          <div className="report-stats">
+            <div className="rstat">
+              <span className="rstat-label">意图内时间</span>
+              <span className="rstat-value">{human(report.inIntentMs)}</span>
+            </div>
+            <div className="rstat">
+              <span className="rstat-label">意图外时间</span>
+              <span className="rstat-value" style={{ color: report.outIntentMs > 0 ? 'var(--amber)' : undefined }}>
+                {human(report.outIntentMs)}
+              </span>
+            </div>
+            <div className="rstat">
+              <span className="rstat-label">意图一致性</span>
+              <span className="rstat-value" style={{ color: 'var(--mint)' }}>
+                {pct(report.consistency)}
+              </span>
+            </div>
+            <div className="rstat">
+              <span className="rstat-label">上下文切换</span>
+              <span className="rstat-value">{report.switches} 次</span>
+            </div>
+            <div className="rstat">
+              <span className="rstat-label">平均停留</span>
+              <span className="rstat-value">{human(report.avgDwellMs)}</span>
+            </div>
+            <div className="rstat">
+              <span className="rstat-label">最长连续</span>
+              <span className="rstat-value">{human(report.longestStreakMs)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card timeline-card">
+        <div className="card-head">
+          <span className="card-title">注意力时间线</span>
+          <span className="badge">
+            守门 {report.gateShown} 次 · 延迟 {report.delayed} 次 · 放行 {report.allowedOnce} 次
+          </span>
+        </div>
+        <TimelineStrip segments={report.timeline} />
+        <div className="tl-legend">
+          <span>
+            <i className="dot mint" style={{ display: 'inline-block' }} /> 意图内（按应用类别着色）
+          </span>
+          <span>
+            <i className="dot rose" style={{ display: 'inline-block' }} /> 意图外
+          </span>
+          <span>共 {report.timeline.length} 段连续上下文</span>
+        </div>
+      </div>
+
+      <div className="two-col">
+        <div className="card">
+          <div className="card-head">
+            <span className="card-title">打断源</span>
+            <span className="badge">按次数排序</span>
+          </div>
+          {report.topInterrupters.length === 0 ? (
+            <div className="empty-feed">这段没有意图外的切换。守门没有触发，上下文是完整的。</div>
+          ) : (
+            <div className="bars">
+              {report.topInterrupters.map((item) => (
+                <div className="bar-row" key={item.bundleId || item.app}>
+                  <span className="bar-name">{item.app}</span>
+                  <span className="bar-track">
+                    <span
+                      className="bar-fill"
+                      style={{ width: `${Math.max(6, (item.count / maxCount) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="bar-value">
+                    {item.count} 次 · {human(item.ms)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="hint-line" style={{ marginTop: 16 }}>
+            打断源不是用来自责的：它告诉你下一段该把哪个入口整段延迟，而不是每次重新判断一次。
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <span className="card-title">这次说明了什么</span>
+          </div>
+          <div className="insight-stack">
+            {report.insights.slice(0, 3).map((insight, index) => (
+              <div className={`insight ${insight.tone}`} key={index}>
+                <div className="insight-title">{insight.title}</div>
+                <div className="insight-body">{insight.body}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="recovery">
+        <div className="row-between">
+          <div>
+            <div className="card-label" style={{ color: 'var(--mint)' }}>
+              恢复建议
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 600, marginTop: 6 }}>{report.recovery.title}</div>
+          </div>
+          <span className="badge mint">建议 {report.recovery.minutes} 分钟</span>
+        </div>
+        <ul className="recovery-steps">
+          {report.recovery.steps.map((step, index) => (
+            <li key={index}>
+              <b>0{index + 1}</b>
+              {step}
+            </li>
+          ))}
+        </ul>
+        <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+          <button
+            className="btn-ghost"
+            onClick={() => setRecovered(true)}
+            style={recovered ? { color: 'var(--mint)', borderColor: 'rgba(110,231,183,0.35)' } : undefined}
+          >
+            {recovered ? '已记录恢复' : '开始恢复'}
+          </button>
+          <button className="btn-primary" style={{ height: 36, fontSize: 12.5, padding: '0 16px' }} onClick={onNewSession}>
+            开始下一段守门
+          </button>
+          <button className="btn-ghost" onClick={onOpenLedger}>
+            看本周账本
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
