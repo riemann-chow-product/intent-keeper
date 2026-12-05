@@ -1,0 +1,35 @@
+{
+  "name": "intent-keeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An intent gatekeeper for the age of infinite content: guard the intent, protect the context, review the switches.",
+  "author": "RiemannChow",
+  "license": "MIT",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "smoke": "npm run build && IK_SMOKE=1 electron out/main/index.js",
+    "preview:ui": "vite --config vite.preview.config.ts",
+    "icons": "node scripts/gen-icons.mjs",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --mac"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^4.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.8"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
