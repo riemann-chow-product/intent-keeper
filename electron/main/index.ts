@@ -94,6 +94,10 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('ik:report', (_event, sessionId: string) => controller.getReport(sessionId))
+
+  ipcMain.handle('ik:set-verdict', (_event, sessionId: string, bundleId: string, verdict: 'intent' | 'out') =>
+    controller.setVerdict(sessionId, bundleId, verdict)
+  )
   ipcMain.handle('ik:ledger', () => controller.getLedger())
 
   ipcMain.handle('ik:settings-update', (_event, patch: Partial<Settings>) => {
@@ -231,6 +235,15 @@ async function runSmoke(): Promise<void> {
     report?.ambiguousMs,
     '| score =',
     report?.score
+  )
+  const reclassified = controller.setVerdict(session.id, 'tv.danmaku.bili', 'intent')
+  console.log(
+    '[smoke] verdict: consistency',
+    report?.consistency.toFixed(2),
+    '->',
+    reclassified?.consistency.toFixed(2),
+    '| corrected =',
+    reclassified?.apps.find((a) => a.bundleId === 'tv.danmaku.bili')?.corrected
   )
   console.log('[smoke] ledger days =', controller.getLedger().days.length)
   store.flush()

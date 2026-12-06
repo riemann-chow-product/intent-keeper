@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Report } from '@shared/types'
+import type { AppVerdict, Report } from '@shared/types'
 import { api } from '../lib/api'
 import { categoryLabel, dateLabel, firstName, hhmm, human, pct, timeRange } from '../lib/format'
 import { Donut, TimelineStrip } from './charts'
@@ -8,13 +8,19 @@ interface Props {
   report: Report
   onNewSession: () => void
   onOpenLedger: () => void
+  onReportChange: (report: Report) => void
 }
 
-export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
+export function ReportView({ report, onNewSession, onOpenLedger, onReportChange }: Props) {
   const [recovered, setRecovered] = useState(false)
   const [opened, setOpened] = useState<string[]>([])
   const maxCount = Math.max(1, ...report.topInterrupters.map((item) => item.count))
   const deferredTotal = report.deferred.reduce((sum, item) => sum + item.count, 0)
+
+  const changeVerdict = async (app: AppVerdict, verdict: 'intent' | 'out') => {
+    const next = await api.setVerdict(report.sessionId, app.bundleId || app.app, verdict)
+    if (next) onReportChange(next)
+  }
 
   return (
     <div className="content fade-in">
@@ -138,6 +144,43 @@ export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      <div className="card verdict-card">
+        <div className="card-head">
+          <span className="card-title">这次算投资还是收割？</span>
+          <span className="badge">可改判</span>
+        </div>
+        <div className="verdict-list">
+          {report.apps.slice(0, 7).map((app) => (
+            <div className="verdict-row" key={app.bundleId || app.app}>
+              <span className="verdict-name">
+                {app.app}
+                {app.corrected ? <span className="corrected-dot" title="你改判过" /> : null}
+              </span>
+              <span className="verdict-where">
+                {categoryLabel(app.category)} · {human(app.ms)} · {app.visits} 次
+              </span>
+              <div className="verdict-toggle">
+                <button
+                  className={app.inIntent ? 'on intent' : ''}
+                  onClick={() => void changeVerdict(app, 'intent')}
+                >
+                  意图内
+                </button>
+                <button
+                  className={!app.inIntent ? 'on out' : ''}
+                  onClick={() => void changeVerdict(app, 'out')}
+                >
+                  意图外
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="hint-line">
+          分类表只是先验。改一次，这份报告和本周账本都会跟着变。
         </div>
       </div>
 

@@ -358,6 +358,17 @@ export class SessionController {
     return buildLedger(this.store.sessions, this.store.events)
   }
 
+  /** The user overrules the category table for one app in one session. */
+  setVerdict(sessionId: string, bundleId: string, verdict: 'intent' | 'out'): Report | null {
+    const session = this.store.sessions.find((s) => s.id === sessionId)
+    if (!session || !bundleId) return null
+    const overrides = { ...(session.overrides ?? {}), [bundleId]: verdict }
+    this.store.updateSession(sessionId, { overrides })
+    if (this.current?.id === sessionId) this.current.overrides = overrides
+    this.broadcast(this.snapshot())
+    return this.getReport(sessionId)
+  }
+
   private decide(app: AppInfo): GateAction {
     const session = this.current
     if (!session) return 'allow'
