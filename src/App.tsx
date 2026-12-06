@@ -114,6 +114,7 @@ function MainApp({ mock }: { mock: string }) {
               report={report}
               onNewSession={() => setView('cockpit')}
               onOpenLedger={() => void changeView('ledger')}
+              onReportChange={setReport}
             />
           ) : (
             <div className="content">

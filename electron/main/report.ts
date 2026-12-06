@@ -1,5 +1,6 @@
 import type {
   AttentionDebt,
+  AppVerdict,
   AttentionEvent,
   Category,
   DeferredGroup,
@@ -44,10 +45,17 @@ function dayKey(ts: number): string {
   return `${d.getFullYear()}-${m}-${day}`
 }
 
+export function verdictFor(session: Session, event: AttentionEvent): boolean {
+  const key = event.bundleId || event.app || ''
+  const override = session.overrides?.[key]
+  return override ? override === 'intent' : Boolean(event.inIntent)
+}
+
 export function buildReport(session: Session, events: AttentionEvent[], now = Date.now()): Report {
   const endedAt = session.endedAt ?? now
   const switches = events.filter((e) => e.type === 'switch' && e.ms != null)
   const totalMs = Math.max(0, endedAt - session.startedAt)
+  const verdict = (event: AttentionEvent) => verdictFor(session, event)
 
   let inIntentMs = 0
   let outIntentMs = 0
@@ -58,15 +66,16 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
 
   for (const event of switches) {
     const ms = event.ms ?? 0
-    if (event.inIntent && isBrowserApp(event.bundleId ?? '')) ambiguousMs += ms
-    if (event.inIntent) {
+    const inIntent = verdict(event)
+    const key = event.bundleId || event.app || 'unknown'
+    if (inIntent && isBrowserApp(event.bundleId ?? '')) ambiguousMs += ms
+    if (inIntent) {
       inIntentMs += ms
       streak += ms
       longestStreakMs = Math.max(longestStreakMs, streak)
     } else {
       outIntentMs += ms
       streak = 0
-      const key = event.bundleId || event.app || 'unknown'
       const existing = interruptMap.get(key)
       if (existing) {
         existing.count += 1
@@ -98,7 +107,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
       end: event.at + ms,
       app: event.app ?? '未知',
       category: event.category ?? 'unknown',
-      inIntent: Boolean(event.inIntent)
+      inIntent: verdict(event)
     }
     const last = timeline[timeline.length - 1]
     if (last && last.app === segment.app && last.inIntent === segment.inIntent && segment.start - last.end < 2000) {
@@ -130,7 +139,31 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
   }
   deferred.sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
 
-  const outVisits = switches.filter((e) => !e.inIntent).length
+  const verdictMap = new Map<string, AppVerdict>()
+  for (const event of switches) {
+    const key = event.bundleId || event.app || 'unknown'
+    const existing = verdictMap.get(key)
+    const inIntent = verdict(event)
+    if (existing) {
+      existing.ms += event.ms ?? 0
+      existing.visits += 1
+      existing.inIntent = inIntent
+    } else {
+      verdictMap.set(key, {
+        app: event.app ?? '未知应用',
+        bundleId: event.bundleId ?? '',
+        category: event.category ?? 'unknown',
+        ms: event.ms ?? 0,
+        visits: 1,
+        inIntent,
+        ambiguous: isBrowserApp(event.bundleId ?? ''),
+        corrected: Boolean(session.overrides?.[key])
+      })
+    }
+  }
+  const apps = [...verdictMap.values()].sort((a, b) => b.ms - a.ms)
+
+  const outVisits = switches.filter((e) => !verdict(e)).length
   const dwellScore = Math.min(1, avgDwellMs / 240_000) * 18
   const controlScore = Math.max(0, 20 - outVisits * 2.5)
   const score = Math.round(Math.min(100, consistency * 62 + dwellScore + controlScore))
@@ -238,6 +271,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     whitelisted: session.whitelisted,
     score,
     topInterrupters,
+    apps,
     deferred,
     timeline,
     insights,
@@ -282,6 +316,11 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
   const recent = sessions.filter((s) => (s.endedAt ?? s.startedAt) >= windowStart)
   const recentIds = new Set(recent.map((s) => s.id))
   const windowEvents = events.filter((e) => recentIds.has(e.sessionId) && e.type === 'switch' && e.ms != null)
+  const sessionOverrides = new Map(recent.map((s) => [s.id, s.overrides ?? {}] as const))
+  const inIntentOf = (e: AttentionEvent): boolean => {
+    const override = sessionOverrides.get(e.sessionId)?.[e.bundleId || e.app || '']
+    return override ? override === 'intent' : Boolean(e.inIntent)
+  }
 
   const appMap = new Map<string, LedgerApp>()
   const hours: HourBucket[] = Array.from({ length: 24 }, (_, hour) => ({ hour, inMs: 0, outMs: 0 }))
@@ -293,7 +332,8 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
     const key = event.bundleId || event.app || 'unknown'
     const category = event.category ?? 'unknown'
     const hour = new Date(event.at).getHours()
-    if (event.inIntent) {
+    const inIntent = inIntentOf(event)
+    if (inIntent) {
       hours[hour].inMs += ms
       totalIn += ms
     } else {
@@ -304,7 +344,7 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
     const existing = appMap.get(key)
     if (existing) {
       existing.ms += ms
-      if (!event.inIntent) existing.outMs += ms
+      if (!inIntent) existing.outMs += ms
       existing.visits += 1
     } else {
       appMap.set(key, {
@@ -312,7 +352,7 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
         bundleId: event.bundleId ?? '',
         category,
         ms,
-        outMs: event.inIntent ? 0 : ms,
+        outMs: inIntent ? 0 : ms,
         visits: 1,
         kind: INVEST.includes(category) ? 'invest' : HARVEST.includes(category) ? 'harvest' : 'recover',
         ambiguous: isBrowserApp(event.bundleId ?? '')
@@ -325,7 +365,9 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
 
   const debt: AttentionDebt[] = hours
     .map((bucket) => {
-      const hourEvents = windowEvents.filter((e) => new Date(e.at).getHours() === bucket.hour && !e.inIntent)
+      const hourEvents = windowEvents.filter(
+        (e) => new Date(e.at).getHours() === bucket.hour && !inIntentOf(e)
+      )
       const byApp = new Map<string, number>()
       for (const event of hourEvents) {
         byApp.set(event.app ?? '未知', (byApp.get(event.app ?? '未知') ?? 0) + (event.ms ?? 0))

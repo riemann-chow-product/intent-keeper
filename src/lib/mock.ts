@@ -361,6 +361,11 @@ export function createMockApi(view = 'cockpit'): IkApi {
     openApp: async () => true,
     pauseSession: async () => current,
     resumeSession: async () => current,
+    setVerdict: async (sessionId: string, bundleId: string, verdict: 'intent' | 'out') => {
+      const session = allSessions.find((s) => s.id === sessionId) ?? hero.session
+      session.overrides = { ...(session.overrides ?? {}), [bundleId]: verdict }
+      return buildReport(session, allEvents.filter((e) => e.sessionId === session.id))
+    },
     openMain: async () => undefined,
     quit: async () => undefined,
     onState: () => () => undefined,

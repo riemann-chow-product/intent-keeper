@@ -92,6 +92,8 @@ export interface Session {
   pausedAt?: number
   /** Total paused time accumulated so far. */
   pausedMs?: number
+  /** User corrections to the classifier, keyed by bundle id or app name. */
+  overrides?: Record<string, 'intent' | 'out'>
 }
 
 export type EventType =
@@ -147,6 +149,19 @@ export interface DeferredGroup {
   lastAt: number
 }
 
+/** One app's verdict in a single session, as currently understood. */
+export interface AppVerdict {
+  app: string
+  bundleId: string
+  category: Category
+  ms: number
+  visits: number
+  inIntent: boolean
+  ambiguous?: boolean
+  /** True when the user overruled the category table for this app. */
+  corrected?: boolean
+}
+
 export interface Insight {
   title: string
   body: string
@@ -184,6 +199,7 @@ export interface Report {
   whitelisted: number
   score: number
   topInterrupters: InterruptSource[]
+  apps: AppVerdict[]
   deferred: DeferredGroup[]
   timeline: TimelineSegment[]
   insights: Insight[]
@@ -331,6 +347,7 @@ export interface IkApi {
   respondGate(res: GateResponse): void
   pauseSession(minutes: number): Promise<AppState>
   resumeSession(): Promise<AppState>
+  setVerdict(sessionId: string, bundleId: string, verdict: 'intent' | 'out'): Promise<Report>
   openApp(bundleId: string, name?: string): Promise<boolean>
   openMain(): void
   quit(): void
