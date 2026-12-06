@@ -20,9 +20,19 @@ A macOS desktop app built with Electron, React and TypeScript. Version `0.0.1`, 
 | --- | --- |
 | ![Report](docs/screenshots/04-report.png) | ![Ledger](docs/screenshots/05-ledger.png) |
 
-The gate overlay — a question, not a wall:
+Two gate intensities — a non-activating nudge when the policy only asks, the full card when it defers:
 
-![Gate overlay](docs/screenshots/06-gate.png)
+| Ask first (nudge) | Defer (overlay) |
+| --- | --- |
+| ![Nudge](docs/screenshots/07-nudge.png) | ![Gate overlay](docs/screenshots/06-gate.png) |
+
+Sessions can be paused, and go quiet during a meeting:
+
+| Paused | Meeting quiet |
+| --- | --- |
+| ![Paused](docs/screenshots/08-paused.png) | ![Meeting](docs/screenshots/09-meeting.png) |
+
+[Full switch report](docs/screenshots/10-report-detail.png) — deferred entries you can reopen, per-app verdict toggles, and a recovery plan derived from this session.
 
 > Screenshots use built-in demo data. Run `npm run preview:ui` to open the same UI in a browser.
 
@@ -44,24 +54,27 @@ The difference in one line: **not a Pomodoro timer — an intent-consistency gat
 1. **Declare an intent** — `For the next 90 minutes I'll finish the first draft of the gate spec`
 2. **A local intent engine derives the policy** — it maps the sentence to a task archetype (deep output, build & debug, input study, visual work, sync, admin, active recovery), then produces three rule sets:
    - **Pass through**: editor, terminal, documents, browser (looking things up is part of the work)
-   - **Ask first**: messaging, unknown apps
-   - **Defer to the end**: social feeds, short video, shopping, news
+   - **Ask first**: messaging, unknown apps → a 424×112 nudge that never takes focus
+   - **Defer to the end**: social feeds, short video, shopping, news → the full overlay
 3. **Gate** — when an "ask / defer" app comes to the front, a **non-blocking card** appears:
    - `Defer until the session ends` (default; also what happens after 20s of silence) → sends you back to the previous app
    - `Allow 5 minutes` → short pass, recorded as *deliberate out-of-intent*
    - `Whitelist for this session` → valid only until the session ends
-4. **Review** — on finish (or early exit) you get consistency, switch count, longest streak, top interrupt sources, a timeline, and a recovery plan
-5. **Ledger** — a week of attention attributed to apps and hours, plus **attention debt**: which hour and which entry point keeps harvesting you
+   - Anything deferred is listed in the report with a button to reopen it — postponed, not deleted
+4. **Review** — on finish (or early exit) you get consistency, switch count, longest streak, top interrupt sources, a timeline, per-app verdict toggles, and a recovery plan built from this session's switch pattern
+5. **Ledger** — a week of attention attributed to apps and hours, plus **attention debt**: which hour and which entry point keeps harvesting you. Browser time is marked as unattributable rather than claimed as certainty
 
 ## What the MVP does
 
 - [x] Intent input with duration parsing (`90 minutes`, `1.5 hours` inline), plus presets and a custom length — **5 minutes minimum**, 600 maximum
 - [x] Local intent engine: 7 task archetypes × 9 app categories, with a readable rationale for every rule
 - [x] Frontmost app monitoring via `lsappinfo` — **no accessibility permission, no screen capture**
-- [x] Gate overlay: defer / allow 5 min / whitelist, keyboard `1·2·3`, auto-defer fallback
-- [x] After deferring, reactivates your previous app (`open -b`) and escalates repeated attempts to "attempt N"
+- [x] Two-tier gate: non-focus-stealing nudge for "ask first", full overlay for "defer", keyboard `1·2·3`, auto-defer fallback
+- [x] After deferring, reactivates your previous app (`open -b`), escalates repeated attempts, and hands the deferred entries back in the report
+- [x] Pause 10/30 minutes and automatic quiet during meetings (bundle-id based, no new permission)
+- [x] Browser time marked `≈` as unattributable; per-app verdict corrections flow into both report and ledger
 - [x] Idle detection (`HIDIdleTime`) so time away from the desk isn't billed as app dwell
-- [x] Switch report: score, consistency, timeline, interrupt ranking, insights, recovery plan
+- [x] Switch report: score, consistency, timeline, interrupt ranking, insights, recovery plan derived from the session's own switch pattern
 - [x] Attention ledger: 7-day invest/harvest split, 24-hour heat strip, per-app attribution, debt by hour
 - [x] Menu bar: countdown, quick stop, jump to report
 - [x] Optional LLM tuning that **can only tighten the gate**, with automatic fallback to the local engine
