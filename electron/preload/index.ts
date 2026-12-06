@@ -22,6 +22,8 @@ const api: IkApi = {
   updateSettings: (patch: Partial<Settings>) =>
     ipcRenderer.invoke('ik:settings-update', patch) as Promise<Settings>,
   respondGate: (response: GateResponse) => ipcRenderer.send('ik:gate-respond', response),
+  openApp: (bundleId: string, name?: string) =>
+    ipcRenderer.invoke('ik:open-app', bundleId, name) as Promise<boolean>,
   openMain: () => ipcRenderer.send('ik:open-main'),
   quit: () => ipcRenderer.send('ik:quit'),
   onState: (cb: (state: AppState) => void) => {

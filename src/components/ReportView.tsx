@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Report } from '@shared/types'
-import { dateLabel, human, pct, timeRange } from '../lib/format'
+import { api } from '../lib/api'
+import { categoryLabel, dateLabel, firstName, hhmm, human, pct, timeRange } from '../lib/format'
 import { Donut, TimelineStrip } from './charts'
 
 interface Props {
@@ -11,7 +12,9 @@ interface Props {
 
 export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
   const [recovered, setRecovered] = useState(false)
+  const [opened, setOpened] = useState<string[]>([])
   const maxCount = Math.max(1, ...report.topInterrupters.map((item) => item.count))
+  const deferredTotal = report.deferred.reduce((sum, item) => sum + item.count, 0)
 
   return (
     <div className="content fade-in">
@@ -129,6 +132,43 @@ export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
           </div>
         </div>
       </div>
+
+      {report.deferred.length > 0 ? (
+        <div className="card deferred-card">
+          <div className="card-head">
+            <span className="card-title">被延迟的入口</span>
+            <span className="badge amber">共 {deferredTotal} 次</span>
+          </div>
+          <div className="deferred-list">
+            {report.deferred.map((item) => {
+              const key = item.bundleId || item.app
+              const isOpen = opened.includes(key)
+              return (
+                <div className="deferred-row" key={key}>
+                  <span className="app-icon small">{firstName(item.app)}</span>
+                  <span className="deferred-name">{item.app}</span>
+                  <span className="badge">{categoryLabel(item.category)}</span>
+                  <span className="deferred-meta">
+                    {item.count > 1 ? `延迟 ${item.count} 次` : '延迟 1 次'} · 最近 {hhmm(item.lastAt)}
+                  </span>
+                  <button
+                    className="btn-ghost tiny"
+                    onClick={() => {
+                      void api.openApp(item.bundleId, item.app)
+                      setOpened((current) => (current.includes(key) ? current : [...current, key]))
+                    }}
+                  >
+                    {isOpen ? '已打开' : '现在处理'}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          <div className="hint-line">
+            这些入口没有丢，只是挪到了守门结束之后。现在处理，或者继续放着——决定权在你，不在守门员。
+          </div>
+        </div>
+      ) : null}
 
       <div className="recovery">
         <div className="row-between">
