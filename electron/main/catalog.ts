@@ -18,6 +18,32 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   unknown: '未分类'
 }
 
+/**
+ * Apps that mean "I am in a call right now". While one of these is frontmost
+ * the gate stays silent: interrupting a meeting is the one interruption the
+ * user cannot undo.
+ */
+const MEETING_BUNDLES = [
+  'us.zoom.xos',
+  'com.tencent.meeting',
+  'com.tencent.tenmeeting',
+  'com.apple.FaceTime',
+  'com.microsoft.teams2',
+  'com.microsoft.teams',
+  'com.cisco.webex.meeting',
+  'com.bytedance.meeting',
+  'com.feishu.meeting',
+  'com.google.Chrome.app.zoom',
+  'com.hnc.Discord'
+]
+
+export function isMeetingApp(bundleId: string, name = ''): boolean {
+  if (bundleId && MEETING_BUNDLES.some((id) => bundleId === id || bundleId.startsWith(`${id}.`))) {
+    return true
+  }
+  return /zoom|meeting|webex|teams|face time|facetime|腾讯会议|飞书会议/i.test(name)
+}
+
 interface CatalogEntry {
   match: string[]
   name: string

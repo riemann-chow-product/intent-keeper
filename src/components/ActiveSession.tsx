@@ -87,6 +87,13 @@ export function ActiveSession({ state, onEnd }: Props) {
         </div>
       </div>
 
+      {live.quiet ? (
+        <div className="quiet-banner">
+          <span className="dot blue" />
+          检测到会议应用 · 守门静音。这一段不弹窗、不抢焦点，但切换仍会被记录。
+        </div>
+      ) : null}
+
       {live.paused ? (
         <div className="pause-banner">
           <span className="dot amber" />

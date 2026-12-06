@@ -864,6 +864,20 @@ textarea {
   background: var(--mint-dim);
 }
 
+.quiet-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 199, 245, 0.22);
+  background: var(--blue-dim);
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
 .pause-banner {
   display: flex;
   align-items: center;

@@ -270,6 +270,8 @@ export interface LiveState {
   paused: boolean
   pausedUntil?: number
   pausedMs: number
+  /** A meeting app is frontmost, so the gate is silent but still watching. */
+  quiet: boolean
   inIntentMs: number
   outIntentMs: number
   recent: Array<{

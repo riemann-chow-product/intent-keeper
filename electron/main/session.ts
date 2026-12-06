@@ -14,7 +14,7 @@ import type {
   SessionEndReason,
   SessionSummary
 } from '../../shared/types'
-import { describeApp, isSelf } from './catalog'
+import { describeApp, isMeetingApp, isSelf } from './catalog'
 import { buildLedger, buildReport } from './report'
 import type { FocusMonitor } from './monitor'
 import type { Store } from './store'
@@ -51,6 +51,7 @@ export class SessionController {
   private ticker: NodeJS.Timeout | null = null
   private idle = false
   private pausedUntil = 0
+  private quiet = false
 
   get gateSurface(): 'nudge' | 'overlay' | null {
     return this.gate?.surface ?? null
@@ -105,6 +106,7 @@ export class SessionController {
     this.store.addEvent(this.event(session.id, 'session_start', {}))
     this.tempAllow.clear()
     this.attempts.clear()
+    this.quiet = false
     this.lastGate = { at: 0, bundleId: '' }
     this.lastSafe = null
     this.startTicker()
@@ -126,6 +128,7 @@ export class SessionController {
     this.store.updateSession(session.id, { endedAt: now, endReason: reason })
     this.store.addEvent(this.event(session.id, 'session_end', { note: reason }))
     this.current = null
+    this.quiet = false
     this.stopTicker()
     if (this.gate) {
       clearTimeout(this.gate.timer)
@@ -160,6 +163,27 @@ export class SessionController {
       return
     }
     if (this.idle) return
+
+    // A call is the one place where an interruption costs more than the switch
+    // itself. Stay silent, but keep watching so the report stays honest.
+    const meeting = isMeetingApp(app.bundleId, app.name)
+    if (meeting !== this.quiet) {
+      this.quiet = meeting
+      if (meeting) {
+        this.store.closeLastSwitch(session.id, Date.now())
+        if (this.gate) {
+          clearTimeout(this.gate.timer)
+          this.gate = null
+          this.hideGate()
+          this.hideNudge()
+        }
+      }
+    }
+    if (meeting) {
+      this.broadcast(this.snapshot())
+      return
+    }
+
     if (session.pausedAt) {
       // Paused means paused: no gate, and no switch accounting either, because
       // a break is not an intent violation.
@@ -349,7 +373,7 @@ export class SessionController {
 
   private openGate(app: AppInfo, action: GateAction): void {
     const session = this.current
-    if (!session) return
+    if (!session || this.quiet) return
     const now = Date.now()
     if (this.gate && this.gate.payload.bundleId === app.bundleId) {
       // The user clicked back into the distraction: bring the same surface back.
@@ -513,6 +537,7 @@ export class SessionController {
         paused: Boolean(session.pausedAt),
         pausedUntil: this.pausedUntil || undefined,
         pausedMs: this.pausedTotal(session, now),
+        quiet: this.quiet,
         inIntentMs: sums.inIntentMs,
         outIntentMs: sums.outIntentMs,
         recent
