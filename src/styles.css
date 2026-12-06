@@ -1274,6 +1274,13 @@ textarea {
   padding: 20px 22px;
 }
 
+.recovery-reason {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.6;
+}
+
 .recovery-steps {
   margin: 14px 0 0;
   padding: 0;
@@ -2122,7 +2129,14 @@ body.gate-window {
   .two-col {
     grid-template-columns: 1fr;
   }
-  .recovery-steps {
+  .recovery-reason {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.6;
+}
+
+.recovery-steps {
     grid-template-columns: 1fr;
   }
 }

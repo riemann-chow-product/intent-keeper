@@ -171,6 +171,8 @@ export interface Insight {
 export interface RecoveryPlan {
   title: string
   minutes: number
+  /** What in this session shaped the plan. */
+  reason?: string
   steps: string[]
 }
 

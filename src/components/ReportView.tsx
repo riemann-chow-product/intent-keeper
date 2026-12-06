@@ -228,6 +228,9 @@ export function ReportView({ report, onNewSession, onOpenLedger, onReportChange 
               恢复建议
             </div>
             <div style={{ fontSize: 15, fontWeight: 600, marginTop: 6 }}>{report.recovery.title}</div>
+            {report.recovery.reason ? (
+              <div className="recovery-reason">{report.recovery.reason}</div>
+            ) : null}
           </div>
           <span className="badge mint">建议 {report.recovery.minutes} 分钟</span>
         </div>

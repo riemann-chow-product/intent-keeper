@@ -236,6 +236,14 @@ async function runSmoke(): Promise<void> {
     '| score =',
     report?.score
   )
+  console.log(
+    '[smoke] recovery:',
+    report?.recovery.title,
+    '|',
+    report?.recovery.reason,
+    '| steps',
+    report?.recovery.steps.length
+  )
   const reclassified = controller.setVerdict(session.id, 'tv.danmaku.bili', 'intent')
   console.log(
     '[smoke] verdict: consistency',
@@ -258,6 +266,7 @@ async function runShots(dir: string): Promise<void> {
     { name: 'policy', view: 'policy', width: 1200, height: 820 },
     { name: 'active', view: 'active', width: 1200, height: 820 },
     { name: 'report', view: 'report', width: 1200, height: 820 },
+    { name: 'report-detail', view: 'report', width: 1200, height: 2000 },
     { name: 'ledger', view: 'ledger', width: 1200, height: 820 },
     { name: 'settings', view: 'settings', width: 1200, height: 820 },
     { name: 'gate', view: 'gate', width: 640, height: 400, transparent: true },

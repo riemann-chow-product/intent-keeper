@@ -51,6 +51,78 @@ export function verdictFor(session: Session, event: AttentionEvent): boolean {
   return override ? override === 'intent' : Boolean(event.inIntent)
 }
 
+function buildRecovery(
+  session: Session,
+  switches: AttentionEvent[],
+  consistency: number,
+  avgDwellMs: number,
+  longestStreakMs: number
+): RecoveryPlan {
+  const base = recoveryFor(session.archetype)
+  const minutes = consistency < 0.6 ? 15 : consistency < 0.8 ? 12 : 10
+  const asPercent = (value: number) => `${Math.round(value * 100)}%`
+  const out = switches.filter((e) => !verdictFor(session, e))
+  const avgOutMs = out.length > 0 ? out.reduce((n, e) => n + (e.ms ?? 0), 0) / out.length : 0
+
+  // Compare the two halves of the session: a collapse late in the block is a
+  // different problem (and a different break) from steady fragmentation.
+  if (switches.length >= 4) {
+    const first = switches[0].at
+    const last = switches[switches.length - 1].at
+    const mid = (first + last) / 2
+    const sumHalf = (from: number, to: number) => {
+      const part = switches.filter((e) => e.at >= from && e.at <= to)
+      const inside = part.filter((e) => verdictFor(session, e)).reduce((n, e) => n + (e.ms ?? 0), 0)
+      const all = part.reduce((n, e) => n + (e.ms ?? 0), 0)
+      return all > 0 ? inside / all : 0
+    }
+    const before = sumHalf(first, mid)
+    const after = sumHalf(mid, last)
+    const drop = before - after
+
+    if (out.length >= 5 && avgOutMs < 180_000) {
+      return {
+        title: '碎片切换后的低刺激复位',
+        minutes,
+        reason: `这一段有 ${out.length} 次意图外切换，平均每次只停留 ${shortDuration(avgOutMs)}。频繁回头比一次长分心更贵。`,
+        steps: [
+          '离开屏幕 10 分钟：走路、倒水、看窗外，不碰手机。',
+          '把刚才反复被打断的那件事写成一句可接手的话。',
+          base.steps[2] ?? base.steps[0]
+        ].slice(0, 3)
+      }
+    }
+
+    if (drop >= 0.15) {
+      return {
+        title: '后半段塌陷后的短恢复',
+        minutes,
+        reason: `前半段 ${asPercent(before)} → 后半段 ${asPercent(after)}，最长连续 ${shortDuration(longestStreakMs)}。`,
+        steps: [
+          '先站起来做 3 分钟呼吸，不要立刻打开信息流。',
+          '下一段把最难的部分放在最前面，写一句话作为起点。',
+          base.steps[0]
+        ].slice(0, 3)
+      }
+    }
+  }
+
+  if (switches.length === 0) {
+    return {
+      title: '整段无切换后的收尾',
+      minutes,
+      reason: '整段没有意图外切换，上下文是完整的。',
+      steps: [
+        '站起来活动 5 分钟，别马上开信息流。',
+        '把刚才停在哪一句话写下来，下次接手不用重建上下文。',
+        base.steps[0]
+      ].slice(0, 3)
+    }
+  }
+
+  return { title: base.title, minutes, steps: base.steps }
+}
+
 export function buildReport(session: Session, events: AttentionEvent[], now = Date.now()): Report {
   const endedAt = session.endedAt ?? now
   const switches = events.filter((e) => e.type === 'switch' && e.ms != null)
@@ -241,12 +313,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     })
   }
 
-  const recoveryBase = recoveryFor(session.archetype)
-  const recovery: RecoveryPlan = {
-    title: recoveryBase.title,
-    minutes: consistency < 0.6 ? 15 : consistency < 0.8 ? 12 : 10,
-    steps: recoveryBase.steps
-  }
+  const recovery = buildRecovery(session, switches, consistency, avgDwellMs, longestStreakMs)
 
   return {
     sessionId: session.id,
