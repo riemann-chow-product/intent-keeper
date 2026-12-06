@@ -456,10 +456,68 @@ textarea {
   background: var(--mint-dim);
 }
 
+.chip-btn.custom-btn {
+  border-style: dashed;
+  color: var(--text-3);
+}
+
+.chip-btn.custom-btn:hover {
+  color: var(--text);
+  border-style: dashed;
+}
+
+.chip-btn.custom-btn.active {
+  color: var(--mint);
+  border-style: dashed;
+  border-color: rgba(110, 231, 183, 0.35);
+  background: var(--mint-dim);
+}
+
+.chip-btn.custom-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 11px 0 13px;
+  border-color: rgba(110, 231, 183, 0.35);
+  background: var(--mint-dim);
+  color: var(--mint);
+  cursor: text;
+}
+
+.chip-btn.custom-open input {
+  width: 36px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--mint);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.chip-btn.custom-open input::placeholder {
+  color: rgba(110, 231, 183, 0.45);
+}
+
+.chip-btn.custom-open.error {
+  border-color: rgba(240, 113, 120, 0.45);
+  background: var(--rose-dim);
+  color: var(--rose);
+}
+
+.chip-btn.custom-open.error input {
+  color: var(--rose);
+}
+
 .duration-hint {
   margin-left: auto;
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+.duration-hint.warn {
+  color: var(--rose);
 }
 
 /* policy card */

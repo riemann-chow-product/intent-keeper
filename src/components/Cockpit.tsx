@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppState, GatePolicy } from '@shared/types'
+import {
+  DEFAULT_SESSION_MINUTES,
+  MAX_SESSION_MINUTES,
+  MIN_SESSION_MINUTES,
+  clampMinutes,
+  durationLabel
+} from '@shared/duration'
 import { api } from '../lib/api'
 import { dateShort, hhmm, human, parseMinutes, pct } from '../lib/format'
 import { PolicyCard } from './PolicyCard'
@@ -16,8 +23,12 @@ const EXAMPLES = ['写完方案初稿', '重构登录模块', '读两篇注意�
 
 export function Cockpit({ state, initialIntent = '', onStarted, onOpenReport }: Props) {
   const [intent, setIntent] = useState(initialIntent)
-  const [minutes, setMinutes] = useState(90)
+  const [minutes, setMinutes] = useState(DEFAULT_SESSION_MINUTES)
   const [manualDuration, setManualDuration] = useState(false)
+  // While the custom field has focus we keep the raw text so a half-typed "4"
+  // does not immediately collapse to the floor.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [customOpen, setCustomOpen] = useState(false)
   const [policy, setPolicy] = useState<GatePolicy | null>(null)
   const [focused, setFocused] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -30,10 +41,28 @@ export function Cockpit({ state, initialIntent = '', onStarted, onOpenReport }: 
     el.style.height = `${Math.max(40, el.scrollHeight)}px`
   }, [intent])
 
+  const intentMinutes = parseMinutes(intent)
+
   useEffect(() => {
-    const parsed = parseMinutes(intent)
-    if (parsed && !manualDuration) setMinutes(parsed)
-  }, [intent, manualDuration])
+    if (intentMinutes && !manualDuration) setMinutes(clampMinutes(intentMinutes))
+  }, [intentMinutes, manualDuration])
+
+  const rawDraft = draft === null || draft.trim() === '' ? null : Number(draft)
+  const typedMinutes = rawDraft !== null && Number.isFinite(rawDraft) && rawDraft > 0 ? rawDraft : null
+  const draftTooShort = customOpen && typedMinutes !== null && typedMinutes < MIN_SESSION_MINUTES
+  const draftTooLong = customOpen && typedMinutes !== null && typedMinutes > MAX_SESSION_MINUTES
+
+  // Single source of truth for the length that will actually be used: whatever
+  // is typed wins, clamped into the allowed range.
+  const planned = customOpen && typedMinutes !== null ? clampMinutes(typedMinutes) : minutes
+
+  const commitDraft = () => {
+    if (draft === null) return
+    const value = Number(draft)
+    setMinutes(Number.isFinite(value) && value > 0 ? clampMinutes(value) : minutes)
+    setManualDuration(true)
+    setDraft(null)
+  }
 
   useEffect(() => {
     let alive = true
@@ -44,7 +73,7 @@ export function Cockpit({ state, initialIntent = '', onStarted, onOpenReport }: 
       }
     }
     const handle = setTimeout(() => {
-      void api.previewPolicy(intent.trim(), minutes).then((next) => {
+      void api.previewPolicy(intent.trim(), planned).then((next) => {
         if (alive) setPolicy(next)
       })
     }, 220)
@@ -52,13 +81,13 @@ export function Cockpit({ state, initialIntent = '', onStarted, onOpenReport }: 
       alive = false
       clearTimeout(handle)
     }
-  }, [intent, minutes])
+  }, [intent, planned])
 
   const start = async () => {
     if (!intent.trim() || starting) return
     setStarting(true)
     try {
-      const next = await api.startSession(intent.trim(), minutes)
+      const next = await api.startSession(intent.trim(), planned)
       onStarted(next)
     } finally {
       setStarting(false)
@@ -99,17 +128,83 @@ export function Cockpit({ state, initialIntent = '', onStarted, onOpenReport }: 
         {DURATIONS.map((value) => (
           <button
             key={value}
-            className={`chip-btn ${minutes === value ? 'active' : ''}`}
+            className={`chip-btn ${!customOpen && minutes === value ? 'active' : ''}`}
             onClick={() => {
               setMinutes(value)
               setManualDuration(true)
+              setCustomOpen(false)
+              setDraft(null)
             }}
           >
             {value} 分钟
           </button>
         ))}
-        <span className="duration-hint">
-          {manualDuration ? '已手动指定时长' : parseMinutes(intent) ? '时长来自你写的意图' : '默认 90 分钟'}
+
+        {customOpen ? (
+          <label
+            className={`chip-btn custom-open ${draftTooShort || draftTooLong ? 'error' : ''}`}
+            title={`${MIN_SESSION_MINUTES}–${MAX_SESSION_MINUTES} 分钟`}
+          >
+            <input
+              autoFocus
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              value={draft ?? ''}
+              placeholder={String(MIN_SESSION_MINUTES)}
+              aria-label="自定义守门时长（分钟）"
+              onFocus={(event) => event.currentTarget.select()}
+              onChange={(event) => {
+                const raw = event.target.value.replace(/[^\d]/g, '')
+                setDraft(raw)
+                const value = Number(raw)
+                if (raw !== '' && value >= MIN_SESSION_MINUTES && value <= MAX_SESSION_MINUTES) {
+                  setMinutes(value)
+                  setManualDuration(true)
+                }
+              }}
+              onBlur={commitDraft}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  commitDraft()
+                  event.currentTarget.blur()
+                }
+                if (event.key === 'Escape') {
+                  setDraft(null)
+                  setCustomOpen(false)
+                }
+              }}
+            />
+            <span>分钟</span>
+          </label>
+        ) : (
+          <button
+            className={`chip-btn custom-btn ${!DURATIONS.includes(minutes) ? 'active' : ''}`}
+            title={`${MIN_SESSION_MINUTES}–${MAX_SESSION_MINUTES} 分钟，可自行填写`}
+            onClick={() => {
+              setDraft(String(minutes))
+              setCustomOpen(true)
+            }}
+          >
+            自定义
+          </button>
+        )}
+
+        <span className={`duration-hint ${draftTooShort || draftTooLong ? 'warn' : ''}`}>
+          {draftTooShort
+            ? `守门最短 ${MIN_SESSION_MINUTES} 分钟`
+            : draftTooLong
+              ? `守门最长 ${MAX_SESSION_MINUTES} 分钟`
+              : manualDuration
+                ? `已手动指定 ${durationLabel(planned)}`
+                : intentMinutes && intentMinutes < MIN_SESSION_MINUTES
+                  ? `意图里写的是 ${intentMinutes} 分钟，最短按 ${MIN_SESSION_MINUTES} 分钟起算`
+                  : intentMinutes && intentMinutes > MAX_SESSION_MINUTES
+                    ? `意图里写的是 ${durationLabel(intentMinutes)}，最长按 ${durationLabel(MAX_SESSION_MINUTES)} 算`
+                    : intentMinutes
+                      ? '时长来自你写的意图'
+                      : `默认 ${DEFAULT_SESSION_MINUTES} 分钟`}
         </span>
       </div>
 

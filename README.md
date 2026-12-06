@@ -55,7 +55,7 @@ The difference in one line: **not a Pomodoro timer — an intent-consistency gat
 
 ## What the MVP does
 
-- [x] Intent input with duration parsing (`90 minutes`, `1.5 hours` inline)
+- [x] Intent input with duration parsing (`90 minutes`, `1.5 hours` inline), plus presets and a custom length — **5 minutes minimum**, 600 maximum
 - [x] Local intent engine: 7 task archetypes × 9 app categories, with a readable rationale for every rule
 - [x] Frontmost app monitoring via `lsappinfo` — **no accessibility permission, no screen capture**
 - [x] Gate overlay: defer / allow 5 min / whitelist, keyboard `1·2·3`, auto-defer fallback

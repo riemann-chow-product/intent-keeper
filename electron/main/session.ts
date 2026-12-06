@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { clampMinutes } from '../../shared/duration'
 import type {
   AppInfo,
   AppState,
@@ -78,7 +79,7 @@ export class SessionController {
       intent: intent.trim(),
       archetype: policy.archetype,
       startedAt: Date.now(),
-      plannedMs: Math.max(5, Math.round(minutes)) * 60_000,
+      plannedMs: clampMinutes(minutes) * 60_000,
       policy,
       allowlist: [...policy.allowApps],
       gateShown: 0,

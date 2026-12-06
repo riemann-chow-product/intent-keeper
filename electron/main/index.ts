@@ -10,6 +10,7 @@ import {
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GateResponse, SessionEndReason, Settings } from '../../shared/types'
+import { clampMinutes } from '../../shared/duration'
 import { buildPolicy, refinePolicyWithLlm } from './policy'
 import { FocusMonitor } from './monitor'
 import { SessionController } from './session'
@@ -63,14 +64,15 @@ function registerIpc(): void {
   ipcMain.handle('ik:state', () => controller.snapshot())
 
   ipcMain.handle('ik:policy-preview', async (_event, intent: string, minutes: number) => {
-    const base = buildPolicy(intent || '', minutes || 90)
+    const base = buildPolicy(intent || '', clampMinutes(minutes))
     return refinePolicyWithLlm(base, intent, store.settings.llm)
   })
 
   ipcMain.handle('ik:session-start', async (_event, intent: string, minutes: number) => {
-    const base = buildPolicy(intent || '', minutes || 90)
+    const planned = clampMinutes(minutes)
+    const base = buildPolicy(intent || '', planned)
     const policy = await refinePolicyWithLlm(base, intent, store.settings.llm)
-    controller.start(intent, minutes, policy)
+    controller.start(intent, planned, policy)
     return controller.snapshot()
   })
 
@@ -151,6 +153,7 @@ async function runSmoke(): Promise<void> {
   controller.respondGate({ action: 'delay' })
   controller.handleFocus({ name: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92' })
   await new Promise((r) => setTimeout(r, 1200))
+  console.log('[smoke] duration clamp: 3 ->', clampMinutes(3), '| 900 ->', clampMinutes(900))
   const report = controller.end('manual')
   console.log('[smoke] session =', session.id, '| delayed =', report?.delayed, '| score =', report?.score, '| consistency =', report?.consistency?.toFixed(2))
   console.log('[smoke] ledger days =', controller.getLedger().days.length)
