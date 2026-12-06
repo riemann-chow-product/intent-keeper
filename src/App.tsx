@@ -9,9 +9,10 @@ import { ReportView } from './components/ReportView'
 import { LedgerView } from './components/LedgerView'
 import { SettingsView } from './components/SettingsView'
 import { Gate } from './components/Gate'
+import { Nudge } from './components/Nudge'
 
-const isGateWindow = new URLSearchParams(window.location.search).get('view') === 'gate'
-if (isGateWindow) document.body.classList.add('gate-window')
+const viewParam = new URLSearchParams(window.location.search).get('view')
+if (viewParam === 'gate' || viewParam === 'nudge') document.body.classList.add('gate-window')
 
 const SAMPLE_INTENT = '接下来 90 分钟写完《意图守门员》的产品方案初稿'
 
@@ -144,11 +145,14 @@ function MainApp({ mock }: { mock: string }) {
 
 export default function App() {
   const params = new URLSearchParams(window.location.search)
-  const viewParam = params.get('view')
+  const currentView = params.get('view')
   const mockParam = params.get('mock') ?? ''
 
-  if (viewParam === 'gate') {
+  if (currentView === 'gate') {
     return <Gate mock={mockParam ? gatePayload : undefined} />
+  }
+  if (currentView === 'nudge') {
+    return <Nudge mock={mockParam ? { ...gatePayload, severity: 'guard', autoDismissSec: 8 } : undefined} />
   }
   return <MainApp mock={mockParam} />
 }

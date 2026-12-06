@@ -51,6 +51,8 @@ const controller = new SessionController(
   },
   (payload) => windows.showGate(payload),
   () => windows.hideGate(),
+  (payload) => windows.showNudge(payload),
+  () => windows.hideNudge(),
   notify
 )
 
@@ -152,7 +154,17 @@ async function runSmoke(): Promise<void> {
   await new Promise((r) => setTimeout(r, 400))
   controller.handleFocus({ name: 'WeChat', bundleId: 'com.tencent.xinWeChat' })
   const gated = controller.snapshot()
-  console.log('[smoke] gateShown after wechat =', gated.session?.gateShown, '| switches =', gated.live?.switches)
+  console.log(
+    '[smoke] gateShown after wechat =',
+    gated.session?.gateShown,
+    '| switches =',
+    gated.live?.switches,
+    '| surface =',
+    controller.gateSurface
+  )
+  controller.respondGate({ action: 'delay' })
+  controller.handleFocus({ name: '哔哩哔哩', bundleId: 'tv.danmaku.bili' })
+  console.log('[smoke] surface for video =', controller.gateSurface)
   controller.respondGate({ action: 'delay' })
   controller.handleFocus({ name: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92' })
   await new Promise((r) => setTimeout(r, 1200))
@@ -183,7 +195,8 @@ async function runShots(dir: string): Promise<void> {
     { name: 'report', view: 'report', width: 1200, height: 820 },
     { name: 'ledger', view: 'ledger', width: 1200, height: 820 },
     { name: 'settings', view: 'settings', width: 1200, height: 820 },
-    { name: 'gate', view: 'gate', width: 640, height: 400, transparent: true }
+    { name: 'gate', view: 'gate', width: 640, height: 400, transparent: true },
+    { name: 'nudge', view: 'nudge', width: 424, height: 112, transparent: true }
   ]
 
   for (const shot of shots) {
