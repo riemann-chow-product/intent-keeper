@@ -14,6 +14,7 @@ import type {
   Session,
   TimelineSegment
 } from '../../shared/types'
+import { isBrowserApp } from './catalog'
 import { recoveryFor } from './policy'
 
 const INVEST: Category[] = ['focus', 'reference']
@@ -50,12 +51,14 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
 
   let inIntentMs = 0
   let outIntentMs = 0
+  let ambiguousMs = 0
   let longestStreakMs = 0
   let streak = 0
   const interruptMap = new Map<string, InterruptSource>()
 
   for (const event of switches) {
     const ms = event.ms ?? 0
+    if (event.inIntent && isBrowserApp(event.bundleId ?? '')) ambiguousMs += ms
     if (event.inIntent) {
       inIntentMs += ms
       streak += ms
@@ -197,6 +200,14 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     })
   }
 
+  if (ambiguousMs > 0 && accounted > 0 && ambiguousMs / accounted >= 0.2) {
+    insights.push({
+      title: '浏览器时间无法判定站点',
+      body: `${shortDuration(ambiguousMs)} 被记为「资料查阅」并计入意图内，但守门只能看到应用、看不到标签页。这约 ${Math.round((ambiguousMs / accounted) * 100)}% 的时间其实没有依据——把查资料和娱乐放进不同浏览器或窗口，下次才判得准。`,
+      tone: 'info'
+    })
+  }
+
   const recoveryBase = recoveryFor(session.archetype)
   const recovery: RecoveryPlan = {
     title: recoveryBase.title,
@@ -213,6 +224,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     endedAt,
     plannedMs: session.plannedMs,
     totalMs,
+    ambiguousMs,
     pausedMs: session.pausedMs ?? 0,
     inIntentMs,
     outIntentMs,
@@ -302,7 +314,8 @@ export function buildLedger(sessions: Session[], events: AttentionEvent[], now =
         ms,
         outMs: event.inIntent ? 0 : ms,
         visits: 1,
-        kind: INVEST.includes(category) ? 'invest' : HARVEST.includes(category) ? 'harvest' : 'recover'
+        kind: INVEST.includes(category) ? 'invest' : HARVEST.includes(category) ? 'harvest' : 'recover',
+        ambiguous: isBrowserApp(event.bundleId ?? '')
       })
     }
   }

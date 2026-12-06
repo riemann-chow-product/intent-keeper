@@ -37,6 +37,19 @@ const MEETING_BUNDLES = [
   'com.hnc.Discord'
 ]
 
+/** Browsers are the one category where "which app" says nothing about "which page". */
+export function isBrowserApp(bundleId: string): boolean {
+  return [
+    'com.apple.Safari',
+    'com.google.Chrome',
+    'org.mozilla.firefox',
+    'com.microsoft.edgemac',
+    'com.brave.Browser',
+    'company.thebrowser.Browser',
+    'com.arc.Browser'
+  ].some((id) => bundleId === id || bundleId.startsWith(`${id}.`))
+}
+
 export function isMeetingApp(bundleId: string, name = ''): boolean {
   if (bundleId && MEETING_BUNDLES.some((id) => bundleId === id || bundleId.startsWith(`${id}.`))) {
     return true
@@ -115,7 +128,8 @@ export function describeApp(bundleId: string, name: string): AppInfo {
       name: entry.name === name ? name : name || entry.name,
       bundleId,
       category: entry.category,
-      label: CATEGORY_LABELS[entry.category]
+      label: CATEGORY_LABELS[entry.category],
+      ambiguous: isBrowserApp(bundleId)
     }
   }
   return {

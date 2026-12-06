@@ -162,6 +162,8 @@ async function runSmoke(): Promise<void> {
   const session = controller.start('接下来 30 分钟写完守门策略的判定逻辑', 30, policy)
   controller.handleFocus({ name: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92' })
   await new Promise((r) => setTimeout(r, 400))
+  controller.handleFocus({ name: 'Safari', bundleId: 'com.apple.Safari' })
+  await new Promise((r) => setTimeout(r, 500))
   controller.handleFocus({ name: 'WeChat', bundleId: 'com.tencent.xinWeChat' })
   const gated = controller.snapshot()
   console.log(
@@ -225,6 +227,8 @@ async function runSmoke(): Promise<void> {
     report?.delayed,
     '| deferred =',
     JSON.stringify(report?.deferred),
+    '| ambiguous =',
+    report?.ambiguousMs,
     '| score =',
     report?.score
   )
