@@ -105,7 +105,14 @@ export function LedgerView({ ledger }: Props) {
                 const invest = app.ms - app.outMs
                 return (
                   <tr key={app.bundleId || app.app}>
-                    <td style={{ fontWeight: 550 }}>{app.app}</td>
+                    <td style={{ fontWeight: 550 }}>
+                      {app.app}
+                      {app.ambiguous ? (
+                        <span className="approx" title="浏览器时长无法区分站点">
+                          ≈
+                        </span>
+                      ) : null}
+                    </td>
                     <td style={{ color: 'var(--text-3)', fontSize: 11.5 }}>{categoryLabel(app.category)}</td>
                     <td>
                       <div className="split-bar" title={`投资 ${human(invest)} · 收割 ${human(app.outMs)}`}>
@@ -132,6 +139,9 @@ export function LedgerView({ ledger }: Props) {
               ) : null}
             </tbody>
           </table>
+          <div className="hint-line">
+            ≈ 表示浏览器时长：守门看不到标签页，无法区分查资料与刷视频，因此按「资料查阅」计入。
+          </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

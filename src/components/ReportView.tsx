@@ -69,6 +69,13 @@ export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
         </div>
       </div>
 
+      {report.ambiguousMs > 0 ? (
+        <div className="caveat-line">
+          <span className="dot amber" />
+          浏览器 {human(report.ambiguousMs)} 无法区分站点，按「资料查阅」计入意图内。这一项不是确定的投资。
+        </div>
+      ) : null}
+
       <div className="card timeline-card">
         <div className="card-head">
           <span className="card-title">注意力时间线</span>

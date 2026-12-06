@@ -31,6 +31,8 @@ export interface AppInfo {
   bundleId: string
   category: Category
   label: string
+  /** We know the app but not what inside it was being used. */
+  ambiguous?: boolean
 }
 
 export interface PolicyRule {
@@ -166,6 +168,8 @@ export interface Report {
   endedAt: number
   plannedMs: number
   totalMs: number
+  /** Browser time counted as reference but impossible to attribute to a site. */
+  ambiguousMs: number
   /** Time inside the session that was paused and therefore not judged. */
   pausedMs: number
   inIntentMs: number
@@ -215,6 +219,7 @@ export interface LedgerApp {
   outMs: number
   visits: number
   kind: 'invest' | 'harvest' | 'recover'
+  ambiguous?: boolean
 }
 
 export interface HourBucket {
