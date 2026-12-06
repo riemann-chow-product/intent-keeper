@@ -187,6 +187,21 @@ async function runSmoke(): Promise<void> {
   const gatedWhilePaused = (controller.snapshot().session?.gateShown ?? 0) - gatesBefore
   controller.resume()
   const afterResume = controller.snapshot()
+  // Meeting mode: a call app must not raise a gate, and quiet must end on leave.
+  const gatesBeforeMeeting = controller.snapshot().session?.gateShown ?? 0
+  controller.handleFocus({ name: '腾讯会议', bundleId: 'com.tencent.meeting' })
+  const inMeeting = controller.snapshot()
+  controller.handleFocus({ name: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92' })
+  const afterMeeting = controller.snapshot()
+  console.log(
+    '[smoke] meeting: quiet =',
+    inMeeting.live?.quiet,
+    '| gates during meeting =',
+    (inMeeting.session?.gateShown ?? 0) - gatesBeforeMeeting,
+    '| quiet after leave =',
+    afterMeeting.live?.quiet
+  )
+
   console.log(
     '[smoke] pause: remaining',
     beforePause.live?.remainingMs,
@@ -230,7 +245,8 @@ async function runShots(dir: string): Promise<void> {
     { name: 'settings', view: 'settings', width: 1200, height: 820 },
     { name: 'gate', view: 'gate', width: 640, height: 400, transparent: true },
     { name: 'nudge', view: 'nudge', width: 424, height: 112, transparent: true },
-    { name: 'paused', view: 'paused', width: 1200, height: 820 }
+    { name: 'paused', view: 'paused', width: 1200, height: 820 },
+    { name: 'meeting', view: 'meeting', width: 1200, height: 820 }
   ]
 
   for (const shot of shots) {

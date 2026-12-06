@@ -250,7 +250,7 @@ const todayIn = todayReports.reduce((sum, r) => sum + r.inIntentMs, 0)
 const todayAll = todayReports.reduce((sum, r) => sum + r.inIntentMs + r.outIntentMs, 0)
 
 function stateFor(view: string): AppState {
-  const isActive = view === 'active' || view === 'paused'
+  const isActive = view === 'active' || view === 'paused' || view === 'meeting'
   const paused = view === 'paused'
   const session = isActive ? activeSession : null
   const events = isActive ? activeEvents : []
@@ -284,6 +284,7 @@ function stateFor(view: string): AppState {
           paused,
           pausedUntil: paused ? NOW + 8 * MIN : undefined,
           pausedMs: paused ? 12 * MIN : 0,
+          quiet: view === 'meeting',
           inIntentMs,
           outIntentMs,
           recent
