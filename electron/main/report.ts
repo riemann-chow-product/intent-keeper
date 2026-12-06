@@ -2,6 +2,7 @@ import type {
   AttentionDebt,
   AttentionEvent,
   Category,
+  DeferredGroup,
   HourBucket,
   Insight,
   InterruptSource,
@@ -104,6 +105,28 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     }
   }
 
+  const deferred: DeferredGroup[] = []
+  const deferredMap = new Map<string, DeferredGroup>()
+  for (const entry of session.deferred ?? []) {
+    const key = entry.bundleId || entry.app
+    const existing = deferredMap.get(key)
+    if (existing) {
+      existing.count += 1
+      existing.lastAt = Math.max(existing.lastAt, entry.at)
+    } else {
+      const group: DeferredGroup = {
+        app: entry.app,
+        bundleId: entry.bundleId,
+        category: entry.category,
+        count: 1,
+        lastAt: entry.at
+      }
+      deferredMap.set(key, group)
+      deferred.push(group)
+    }
+  }
+  deferred.sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
+
   const outVisits = switches.filter((e) => !e.inIntent).length
   const dwellScore = Math.min(1, avgDwellMs / 240_000) * 18
   const controlScore = Math.max(0, 20 - outVisits * 2.5)
@@ -202,6 +225,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     whitelisted: session.whitelisted,
     score,
     topInterrupters,
+    deferred,
     timeline,
     insights,
     recovery

@@ -1518,6 +1518,57 @@ textarea {
   word-break: break-all;
 }
 
+/* deferred hand-back */
+
+.deferred-card {
+  margin-top: 16px;
+}
+
+.deferred-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.deferred-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.deferred-row:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.app-icon.small {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 11.5px;
+}
+
+.deferred-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  min-width: 92px;
+}
+
+.deferred-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-ghost.tiny {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  border-radius: 7px;
+}
+
 /* ---------------- gate overlay ---------------- */
 
 body.gate-window {

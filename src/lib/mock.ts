@@ -2,6 +2,7 @@ import type {
   AppState,
   AttentionEvent,
   Category,
+  DeferredEntry,
   GatePayload,
   IkApi,
   Ledger,
@@ -63,6 +64,7 @@ function build(intent: string, minutes: number, endedAt: number, segs: Seg[], ga
   const events: AttentionEvent[] = [
     { id: `${session.id}-start`, sessionId: session.id, at: startedAt, type: 'session_start' }
   ]
+  const deferred: DeferredEntry[] = []
   let cursor = startedAt + 30_000
   for (const [index, seg] of segs.entries()) {
     events.push({
@@ -87,10 +89,22 @@ function build(intent: string, minutes: number, endedAt: number, segs: Seg[], ga
         category: seg.category,
         inIntent: false
       })
+      // Demo data: the gate was answered with "delay", so it lands in the
+      // hand-back list exactly like a real session would.
+      if (!seg.inIntent) {
+        deferred.push({
+          app: seg.app,
+          bundleId: seg.bundleId,
+          category: seg.category,
+          at: cursor + 25_000,
+          attempt: 1
+        })
+      }
     }
     cursor += seg.minutes * MIN
   }
   events.push({ id: `${session.id}-end`, sessionId: session.id, at: endedAt, type: 'session_end' })
+  session.deferred = deferred
   return { session, events }
 }
 
@@ -339,6 +353,7 @@ export function createMockApi(view = 'cockpit'): IkApi {
       return settings
     },
     respondGate: async () => undefined,
+    openApp: async () => true,
     openMain: async () => undefined,
     quit: async () => undefined,
     onState: () => () => undefined,

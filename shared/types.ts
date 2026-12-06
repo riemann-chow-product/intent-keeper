@@ -59,6 +59,16 @@ export interface GatePolicy {
 
 export type SessionEndReason = 'manual' | 'completed' | 'abandoned'
 
+/** One "delay until the end" decision, kept so it can be handed back later. */
+export interface DeferredEntry {
+  app: string
+  bundleId: string
+  category: Category
+  at: number
+  /** Which attempt at this app it was. */
+  attempt: number
+}
+
 export interface Session {
   id: string
   intent: string
@@ -74,6 +84,8 @@ export interface Session {
   allowedOnce: number
   whitelisted: number
   endReason?: SessionEndReason
+  /** Everything the user postponed, in the order it happened. */
+  deferred?: DeferredEntry[]
 }
 
 export type EventType =
@@ -118,6 +130,15 @@ export interface TimelineSegment {
   inIntent: boolean
 }
 
+/** Deferred entries collapsed per app, ready to be handed back. */
+export interface DeferredGroup {
+  app: string
+  bundleId: string
+  category: Category
+  count: number
+  lastAt: number
+}
+
 export interface Insight {
   title: string
   body: string
@@ -151,6 +172,7 @@ export interface Report {
   whitelisted: number
   score: number
   topInterrupters: InterruptSource[]
+  deferred: DeferredGroup[]
   timeline: TimelineSegment[]
   insights: Insight[]
   recovery: RecoveryPlan
@@ -289,6 +311,7 @@ export interface IkApi {
   getLedger(): Promise<Ledger>
   updateSettings(patch: Partial<Settings>): Promise<Settings>
   respondGate(res: GateResponse): void
+  openApp(bundleId: string, name?: string): Promise<boolean>
   openMain(): void
   quit(): void
   onState(cb: (state: AppState) => void): () => void

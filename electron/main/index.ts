@@ -93,6 +93,9 @@ function registerIpc(): void {
   ipcMain.on('ik:gate-respond', (_event, response: GateResponse) => {
     controller.respondGate(response)
   })
+  ipcMain.handle('ik:open-app', (_event, bundleId: string, name?: string) =>
+    monitor.reactivate(bundleId, name ?? '')
+  )
   ipcMain.on('ik:open-main', () => windows.focusMain())
   ipcMain.on('ik:quit', () => app.quit())
   ipcMain.on('ik:open-data-dir', () => void shell.openPath(store.dataDir))
@@ -155,7 +158,16 @@ async function runSmoke(): Promise<void> {
   await new Promise((r) => setTimeout(r, 1200))
   console.log('[smoke] duration clamp: 3 ->', clampMinutes(3), '| 900 ->', clampMinutes(900))
   const report = controller.end('manual')
-  console.log('[smoke] session =', session.id, '| delayed =', report?.delayed, '| score =', report?.score, '| consistency =', report?.consistency?.toFixed(2))
+  console.log(
+    '[smoke] session =',
+    session.id,
+    '| delayed =',
+    report?.delayed,
+    '| deferred =',
+    JSON.stringify(report?.deferred),
+    '| score =',
+    report?.score
+  )
   console.log('[smoke] ledger days =', controller.getLedger().days.length)
   store.flush()
   app.quit()

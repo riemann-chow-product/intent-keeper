@@ -85,7 +85,8 @@ export class SessionController {
       gateShown: 0,
       delayed: 0,
       allowedOnce: 0,
-      whitelisted: 0
+      whitelisted: 0,
+      deferred: []
     }
     this.current = session
     this.store.addSession(session)
@@ -119,7 +120,10 @@ export class SessionController {
     this.broadcast(this.snapshot())
     if (this.store.settings.notifyOnEnd) {
       const title = reason === 'completed' ? '守门结束' : '已提前结束守门'
-      const body = `意图一致性 ${Math.round(report.consistency * 100)}%，触发守门 ${report.gateShown} 次。报告已生成。`
+      const waiting = report.deferred.length
+      const body = `意图一致性 ${Math.round(report.consistency * 100)}%，触发守门 ${report.gateShown} 次。${
+        waiting > 0 ? `${waiting} 个入口被延迟，报告里可以打开。` : '报告已生成。'
+      }`
       this.notify(title, body)
     }
     return report
@@ -179,6 +183,17 @@ export class SessionController {
 
     if (response.action === 'delay') {
       session.delayed += 1
+      // Keep the entry so the report can hand it back after the session: the
+      // promise is "deferred", not "deleted".
+      const deferred = session.deferred ?? []
+      deferred.push({
+        app: gate.payload.app,
+        bundleId,
+        category: gate.payload.category,
+        at: now,
+        attempt: gate.payload.attempt
+      })
+      session.deferred = deferred
       this.store.addEvent(
         this.event(session.id, 'gate_delay', {
           app,
@@ -222,7 +237,8 @@ export class SessionController {
       delayed: session.delayed,
       allowedOnce: session.allowedOnce,
       whitelisted: session.whitelisted,
-      allowlist: session.allowlist
+      allowlist: session.allowlist,
+      deferred: session.deferred ?? []
     })
     this.broadcast(this.snapshot())
   }
