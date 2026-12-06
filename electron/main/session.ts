@@ -23,8 +23,12 @@ type Broadcaster = (state: AppState) => void
 
 interface GateWindow {
   payload: GatePayload
+  surface: 'nudge' | 'overlay'
   timer: NodeJS.Timeout
 }
+
+/** How long the light-weight nudge waits before it counts as a delay. */
+const NUDGE_SECONDS = 8
 
 /**
  * Owns the session lifecycle and every gate decision.
@@ -47,12 +51,18 @@ export class SessionController {
   private ticker: NodeJS.Timeout | null = null
   private idle = false
 
+  get gateSurface(): 'nudge' | 'overlay' | null {
+    return this.gate?.surface ?? null
+  }
+
   constructor(
     private store: Store,
     private monitor: FocusMonitor,
     private broadcast: Broadcaster,
     private showGate: (payload: GatePayload) => void,
     private hideGate: () => void,
+    private showNudge: (payload: GatePayload) => void,
+    private hideNudge: () => void,
     private notify: (title: string, body: string) => void
   ) {}
 
@@ -113,6 +123,7 @@ export class SessionController {
       clearTimeout(this.gate.timer)
       this.gate = null
       this.hideGate()
+      this.hideNudge()
     }
     this.store.flush()
 
@@ -170,6 +181,7 @@ export class SessionController {
     clearTimeout(gate.timer)
     this.gate = null
     this.hideGate()
+    this.hideNudge()
 
     const session = this.current
     if (!session) return
@@ -284,11 +296,20 @@ export class SessionController {
     if (!session) return
     const now = Date.now()
     if (this.gate && this.gate.payload.bundleId === app.bundleId) {
-      // The user clicked back into the distraction: bring the gate forward.
-      this.showGate(this.gate.payload)
+      // The user clicked back into the distraction: bring the same surface back.
+      if (this.gate.surface === 'nudge') this.showNudge(this.gate.payload)
+      else this.showGate(this.gate.payload)
       return
     }
     if (this.lastGate.bundleId === app.bundleId && now - this.lastGate.at < 8000) return
+    if (this.gate) {
+      // A new app triggered while a card was still up: retire the old one so its
+      // timer cannot answer the new question on the user's behalf.
+      clearTimeout(this.gate.timer)
+      this.gate = null
+      this.hideGate()
+      this.hideNudge()
+    }
 
     this.lastGate = { at: now, bundleId: app.bundleId }
     const attempt = (this.attempts.get(app.bundleId) ?? 0) + 1
@@ -319,14 +340,20 @@ export class SessionController {
       attempt,
       prompt,
       severity: action === 'block' ? 'block' : 'guard',
-      autoDismissSec: this.store.settings.overlayAutoDismissSec,
+      autoDismissSec:
+        action === 'block' ? this.store.settings.overlayAutoDismissSec : NUDGE_SECONDS,
       remainingMs: Math.max(0, session.startedAt + session.plannedMs - now)
     }
+    // A suspicion gets a question that costs nothing; a violation gets the
+    // full card. Same decision path, different price for the user.
+    const surface = action === 'block' ? 'overlay' : 'nudge'
     this.gate = {
       payload,
+      surface,
       timer: setTimeout(() => this.respondGate({ action: 'delay' }), payload.autoDismissSec * 1000)
     }
-    this.showGate(payload)
+    if (surface === 'nudge') this.showNudge(payload)
+    else this.showGate(payload)
   }
 
   private event(

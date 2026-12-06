@@ -23,6 +23,7 @@ function load(win: BrowserWindow, query: Record<string, string> = {}): void {
 export class Windows {
   main: BrowserWindow | null = null
   gate: BrowserWindow | null = null
+  nudge: BrowserWindow | null = null
 
   createMain(): BrowserWindow {
     if (this.main && !this.main.isDestroyed()) return this.main
@@ -113,6 +114,73 @@ export class Windows {
       win.webContents.once('did-finish-load', send)
     } else {
       send()
+    }
+  }
+
+  /**
+   * The lighter half of the gate: a card that never takes focus and disappears
+   * on its own. Used when the policy only suspects the switch (`guard`), so a
+   * mild question does not cost a full focus steal.
+   */
+  private ensureNudge(): BrowserWindow {
+    if (this.nudge && !this.nudge.isDestroyed()) return this.nudge
+    const win = new BrowserWindow({
+      width: 424,
+      height: 112,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      movable: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: true,
+      alwaysOnTop: true,
+      focusable: false,
+      title: 'Intent Keeper Nudge',
+      webPreferences: {
+        preload,
+        contextIsolation: true,
+        sandbox: false,
+        nodeIntegration: false
+      }
+    })
+    win.setAlwaysOnTop(true, 'floating')
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false })
+    win.on('closed', () => {
+      this.nudge = null
+    })
+    load(win, { view: 'nudge' })
+    this.nudge = win
+    return win
+  }
+
+  showNudge(payload: GatePayload): void {
+    if (process.env.IK_SMOKE === '1') return
+    const win = this.ensureNudge()
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    const bounds = win.getBounds()
+    const x = Math.round(display.workArea.x + display.workArea.width - bounds.width - 18)
+    const y = Math.round(display.workArea.y + 18)
+    win.setPosition(x, y, false)
+
+    const send = () => {
+      win.webContents.send('ik:gate', payload)
+      win.showInactive()
+    }
+    if (win.webContents.isLoading()) {
+      win.webContents.once('did-finish-load', send)
+    } else {
+      send()
+    }
+  }
+
+  hideNudge(): void {
+    if (this.nudge && !this.nudge.isDestroyed()) {
+      this.nudge.webContents.send('ik:gate-close')
+      this.nudge.hide()
     }
   }
 
