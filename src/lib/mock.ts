@@ -250,7 +250,8 @@ const todayIn = todayReports.reduce((sum, r) => sum + r.inIntentMs, 0)
 const todayAll = todayReports.reduce((sum, r) => sum + r.inIntentMs + r.outIntentMs, 0)
 
 function stateFor(view: string): AppState {
-  const isActive = view === 'active'
+  const isActive = view === 'active' || view === 'paused'
+  const paused = view === 'paused'
   const session = isActive ? activeSession : null
   const events = isActive ? activeEvents : []
   const recent = events
@@ -280,6 +281,9 @@ function stateFor(view: string): AppState {
           gateShown: session.gateShown,
           remainingMs: session.plannedMs - (NOW - session.startedAt),
           elapsedMs: NOW - session.startedAt,
+          paused,
+          pausedUntil: paused ? NOW + 8 * MIN : undefined,
+          pausedMs: paused ? 12 * MIN : 0,
           inIntentMs,
           outIntentMs,
           recent
@@ -354,6 +358,8 @@ export function createMockApi(view = 'cockpit'): IkApi {
     },
     respondGate: async () => undefined,
     openApp: async () => true,
+    pauseSession: async () => current,
+    resumeSession: async () => current,
     openMain: async () => undefined,
     quit: async () => undefined,
     onState: () => () => undefined,

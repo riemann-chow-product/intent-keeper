@@ -816,6 +816,15 @@ textarea {
   font-weight: 600;
 }
 
+.live-dot.paused {
+  color: var(--amber);
+}
+
+.live-dot.paused .pulse {
+  background: var(--amber);
+  animation: none;
+}
+
 .timer-block {
   margin-top: 34px;
   display: flex;
@@ -834,6 +843,39 @@ textarea {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.timer.paused {
+  background: linear-gradient(180deg, #f6d7ac 10%, #b98d55 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.pause-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  padding-bottom: 12px;
+}
+
+.btn-ghost.resume {
+  color: var(--mint);
+  border-color: rgba(110, 231, 183, 0.32);
+  background: var(--mint-dim);
+}
+
+.pause-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 179, 106, 0.22);
+  background: var(--amber-dim);
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.6;
 }
 
 .timer-caption {

@@ -20,6 +20,13 @@ export function ActiveSession({ state, onEnd }: Props) {
   const live = state.live
   if (!session || !live) return null
 
+  const setPaused = async (minutes: number | null) => {
+    const next = minutes === null ? await api.resumeSession() : await api.pauseSession(minutes)
+    // The controller broadcasts too, but updating immediately keeps the click
+    // responsive when the IPC round trip is slow.
+    void next
+  }
+
   const progress = Math.min(1, live.elapsedMs / session.plannedMs)
   const accounted = live.inIntentMs + live.outIntentMs
   const consistency = accounted > 0 ? live.inIntentMs / accounted : 0
@@ -38,9 +45,9 @@ export function ActiveSession({ state, onEnd }: Props) {
     <div className="content fade-in">
       <div className="active-head">
         <div>
-          <div className="live-dot">
+          <div className={`live-dot ${live.paused ? 'paused' : ''}`}>
             <span className="pulse" />
-            守门中 · {session.policy.archetypeLabel}
+            {live.paused ? '已暂停' : '守门中'} · {session.policy.archetypeLabel}
           </div>
           <h1 className="active-intent">{session.intent}</h1>
         </div>
@@ -55,13 +62,38 @@ export function ActiveSession({ state, onEnd }: Props) {
       </div>
 
       <div className="timer-block">
-        <div className="timer num">{clock(live.remainingMs)}</div>
+        <div className={`timer num ${live.paused ? 'paused' : ''}`}>{clock(live.remainingMs)}</div>
         <div className="timer-caption">
-          剩余时间
+          {live.paused ? '暂停中 · 计时已停' : '剩余时间'}
           <br />
           计划 {human(session.plannedMs)} · 已过 {human(live.elapsedMs)}
+          {live.pausedMs > 0 ? ` · 暂停 ${human(live.pausedMs)}` : ''}
+        </div>
+        <div className="pause-actions">
+          {live.paused ? (
+            <button className="btn-ghost tiny resume" onClick={() => void setPaused(null)}>
+              恢复守门
+            </button>
+          ) : (
+            <>
+              <button className="btn-ghost tiny" onClick={() => void setPaused(10)}>
+                暂停 10 分钟
+              </button>
+              <button className="btn-ghost tiny" onClick={() => void setPaused(30)}>
+                暂停 30 分钟
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {live.paused ? (
+        <div className="pause-banner">
+          <span className="dot amber" />
+          这段暂停不计入守门：不会弹窗，也不会被算成意图外。
+          {live.pausedUntil ? ` ${hhmm(live.pausedUntil)} 自动恢复。` : ''}
+        </div>
+      ) : null}
 
       <div className="progress">
         <div className="progress-fill" style={{ width: `${progress * 100}%` }} />

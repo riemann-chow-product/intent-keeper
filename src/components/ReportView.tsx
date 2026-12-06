@@ -24,6 +24,7 @@ export function ReportView({ report, onNewSession, onOpenLedger }: Props) {
       </h1>
       <p className="page-sub">
         {timeRange(report.startedAt, report.endedAt)} · {human(report.totalMs)} · {report.archetypeLabel}
+        {report.pausedMs > 0 ? ` · 其中暂停 ${human(report.pausedMs)}` : ''}
       </p>
 
       <div className="card" style={{ marginTop: 24 }}>
