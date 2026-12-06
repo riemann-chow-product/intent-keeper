@@ -213,6 +213,7 @@ export function buildReport(session: Session, events: AttentionEvent[], now = Da
     endedAt,
     plannedMs: session.plannedMs,
     totalMs,
+    pausedMs: session.pausedMs ?? 0,
     inIntentMs,
     outIntentMs,
     consistency,

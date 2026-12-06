@@ -50,6 +50,7 @@ export class SessionController {
   private gate: GateWindow | null = null
   private ticker: NodeJS.Timeout | null = null
   private idle = false
+  private pausedUntil = 0
 
   get gateSurface(): 'nudge' | 'overlay' | null {
     return this.gate?.surface ?? null
@@ -96,7 +97,8 @@ export class SessionController {
       delayed: 0,
       allowedOnce: 0,
       whitelisted: 0,
-      deferred: []
+      deferred: [],
+      pausedMs: 0
     }
     this.current = session
     this.store.addSession(session)
@@ -114,6 +116,12 @@ export class SessionController {
     const session = this.current
     if (!session) return null
     const now = Date.now()
+    if (session.pausedAt) {
+      session.pausedMs = (session.pausedMs ?? 0) + Math.max(0, now - session.pausedAt)
+      session.pausedAt = undefined
+      this.pausedUntil = 0
+      this.store.updateSession(session.id, { pausedAt: undefined, pausedMs: session.pausedMs })
+    }
     this.store.closeSessionSwitches(session.id, now)
     this.store.updateSession(session.id, { endedAt: now, endReason: reason })
     this.store.addEvent(this.event(session.id, 'session_end', { note: reason }))
@@ -152,6 +160,12 @@ export class SessionController {
       return
     }
     if (this.idle) return
+    if (session.pausedAt) {
+      // Paused means paused: no gate, and no switch accounting either, because
+      // a break is not an intent violation.
+      this.broadcast(this.snapshot())
+      return
+    }
 
     const now = Date.now()
     const decision = this.decide(app)
@@ -173,6 +187,48 @@ export class SessionController {
       this.openGate(app, decision)
     }
     this.broadcast(this.snapshot())
+  }
+
+  pause(minutes: number): void {
+    const session = this.current
+    if (!session || session.pausedAt) return
+    const now = Date.now()
+    this.store.closeLastSwitch(session.id, now)
+    if (this.gate) {
+      clearTimeout(this.gate.timer)
+      this.gate = null
+      this.hideGate()
+      this.hideNudge()
+    }
+    const ms = Math.max(1, Math.round(minutes)) * 60_000
+    this.pausedUntil = now + ms
+    session.pausedAt = now
+    this.store.updateSession(session.id, { pausedAt: now })
+    this.store.addEvent(this.event(session.id, 'pause_start', { note: `${Math.round(minutes)} min` }))
+    this.broadcast(this.snapshot())
+  }
+
+  resume(): void {
+    const session = this.current
+    if (!session || !session.pausedAt) return
+    const now = Date.now()
+    const pausedMs = (session.pausedMs ?? 0) + Math.max(0, now - session.pausedAt)
+    session.pausedAt = undefined
+    session.pausedMs = pausedMs
+    this.pausedUntil = 0
+    this.store.updateSession(session.id, { pausedAt: undefined, pausedMs })
+    this.store.addEvent(this.event(session.id, 'pause_end', {}))
+    this.broadcast(this.snapshot())
+  }
+
+  /** Wall clock spent paused, including a pause that is still running. */
+  private pausedTotal(session: Session, now = Date.now()): number {
+    return (session.pausedMs ?? 0) + (session.pausedAt ? Math.max(0, now - session.pausedAt) : 0)
+  }
+
+  /** Judged time: wall clock minus pauses. */
+  private elapsedOf(session: Session, now = Date.now()): number {
+    return Math.max(0, now - session.startedAt - this.pausedTotal(session, now))
   }
 
   respondGate(response: GateResponse): void {
@@ -342,7 +398,7 @@ export class SessionController {
       severity: action === 'block' ? 'block' : 'guard',
       autoDismissSec:
         action === 'block' ? this.store.settings.overlayAutoDismissSec : NUDGE_SECONDS,
-      remainingMs: Math.max(0, session.startedAt + session.plannedMs - now)
+      remainingMs: Math.max(0, session.plannedMs - this.elapsedOf(session, now))
     }
     // A suspicion gets a question that costs nothing; a violation gets the
     // full card. Same decision path, different price for the user.
@@ -369,7 +425,9 @@ export class SessionController {
     this.ticker = setInterval(() => {
       const session = this.current
       if (!session) return
-      if (Date.now() >= session.startedAt + session.plannedMs) {
+      const now = Date.now()
+      if (session.pausedAt && now >= this.pausedUntil) this.resume()
+      if (this.elapsedOf(session, now) >= session.plannedMs) {
         this.end('completed')
         return
       }
@@ -450,8 +508,11 @@ export class SessionController {
         frontApp: this.lastExternal ?? undefined,
         switches: sums.switches,
         gateShown: session.gateShown,
-        remainingMs: Math.max(0, session.startedAt + session.plannedMs - now),
-        elapsedMs: Math.max(0, now - session.startedAt),
+        remainingMs: Math.max(0, session.plannedMs - this.elapsedOf(session, now)),
+        elapsedMs: this.elapsedOf(session, now),
+        paused: Boolean(session.pausedAt),
+        pausedUntil: this.pausedUntil || undefined,
+        pausedMs: this.pausedTotal(session, now),
         inIntentMs: sums.inIntentMs,
         outIntentMs: sums.outIntentMs,
         recent

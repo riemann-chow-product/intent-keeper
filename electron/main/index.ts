@@ -83,6 +83,16 @@ function registerIpc(): void {
     return { report, state: controller.snapshot() }
   })
 
+  ipcMain.handle('ik:session-pause', (_event, minutes: number) => {
+    controller.pause(Number(minutes) || 10)
+    return controller.snapshot()
+  })
+
+  ipcMain.handle('ik:session-resume', () => {
+    controller.resume()
+    return controller.snapshot()
+  })
+
   ipcMain.handle('ik:report', (_event, sessionId: string) => controller.getReport(sessionId))
   ipcMain.handle('ik:ledger', () => controller.getLedger())
 
@@ -166,6 +176,29 @@ async function runSmoke(): Promise<void> {
   controller.handleFocus({ name: '哔哩哔哩', bundleId: 'tv.danmaku.bili' })
   console.log('[smoke] surface for video =', controller.gateSurface)
   controller.respondGate({ action: 'delay' })
+
+  // Pause: the clock must stop, and a switch while paused must not be gated.
+  const beforePause = controller.snapshot()
+  controller.pause(10)
+  await new Promise((r) => setTimeout(r, 900))
+  const duringPause = controller.snapshot()
+  const gatesBefore = duringPause.session?.gateShown ?? 0
+  controller.handleFocus({ name: 'WeChat', bundleId: 'com.tencent.xinWeChat' })
+  const gatedWhilePaused = (controller.snapshot().session?.gateShown ?? 0) - gatesBefore
+  controller.resume()
+  const afterResume = controller.snapshot()
+  console.log(
+    '[smoke] pause: remaining',
+    beforePause.live?.remainingMs,
+    '->',
+    duringPause.live?.remainingMs,
+    '-> after resume',
+    afterResume.live?.remainingMs,
+    '| paused =',
+    duringPause.live?.paused,
+    '| gates while paused =',
+    gatedWhilePaused
+  )
   controller.handleFocus({ name: 'Cursor', bundleId: 'com.todesktop.230313mzl4w4u92' })
   await new Promise((r) => setTimeout(r, 1200))
   console.log('[smoke] duration clamp: 3 ->', clampMinutes(3), '| 900 ->', clampMinutes(900))
@@ -196,7 +229,8 @@ async function runShots(dir: string): Promise<void> {
     { name: 'ledger', view: 'ledger', width: 1200, height: 820 },
     { name: 'settings', view: 'settings', width: 1200, height: 820 },
     { name: 'gate', view: 'gate', width: 640, height: 400, transparent: true },
-    { name: 'nudge', view: 'nudge', width: 424, height: 112, transparent: true }
+    { name: 'nudge', view: 'nudge', width: 424, height: 112, transparent: true },
+    { name: 'paused', view: 'paused', width: 1200, height: 820 }
   ]
 
   for (const shot of shots) {

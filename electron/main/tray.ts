@@ -62,6 +62,18 @@ export class TrayController {
     ]
 
     if (active) {
+      const paused = Boolean(state.live?.paused)
+      if (paused) {
+        items.push(
+          { label: '已暂停 · 守门静音', enabled: false },
+          { label: '恢复守门', click: () => this.controller.resume() }
+        )
+      } else {
+        items.push(
+          { label: '暂停 10 分钟', click: () => this.controller.pause(10) },
+          { label: '暂停 30 分钟', click: () => this.controller.pause(30) }
+        )
+      }
       items.push({
         label: '结束本次守门',
         click: () => {

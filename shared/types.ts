@@ -86,6 +86,10 @@ export interface Session {
   endReason?: SessionEndReason
   /** Everything the user postponed, in the order it happened. */
   deferred?: DeferredEntry[]
+  /** Wall clock of the pause in progress, cleared on resume. */
+  pausedAt?: number
+  /** Total paused time accumulated so far. */
+  pausedMs?: number
 }
 
 export type EventType =
@@ -98,6 +102,8 @@ export type EventType =
   | 'gate_whitelist'
   | 'idle_start'
   | 'idle_end'
+  | 'pause_start'
+  | 'pause_end'
 
 export interface AttentionEvent {
   id: string
@@ -160,6 +166,8 @@ export interface Report {
   endedAt: number
   plannedMs: number
   totalMs: number
+  /** Time inside the session that was paused and therefore not judged. */
+  pausedMs: number
   inIntentMs: number
   outIntentMs: number
   consistency: number
@@ -259,6 +267,9 @@ export interface LiveState {
   gateShown: number
   remainingMs: number
   elapsedMs: number
+  paused: boolean
+  pausedUntil?: number
+  pausedMs: number
   inIntentMs: number
   outIntentMs: number
   recent: Array<{
@@ -311,6 +322,8 @@ export interface IkApi {
   getLedger(): Promise<Ledger>
   updateSettings(patch: Partial<Settings>): Promise<Settings>
   respondGate(res: GateResponse): void
+  pauseSession(minutes: number): Promise<AppState>
+  resumeSession(): Promise<AppState>
   openApp(bundleId: string, name?: string): Promise<boolean>
   openMain(): void
   quit(): void
