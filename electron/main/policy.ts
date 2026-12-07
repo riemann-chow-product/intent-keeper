@@ -218,9 +218,12 @@ export function detectArchetype(intent: string): TaskArchetype {
 }
 
 export function parseDurationMinutes(intent: string): number | null {
-  const hourMatch = intent.match(/(\d+(?:\.\d+)?)\s*(?:个)?\s*(?:小时|钟头|hours?|hrs?|h)\b/i)
+  // A word boundary would fail right after a Chinese unit ("90 分钟写完"), so
+  // guard against a following digit instead. This keeps "25 minutes" working
+  // while making the Chinese phrasing actually parse.
+  const hourMatch = intent.match(/(\d+(?:\.\d+)?)\s*(?:个)?\s*(?:小时|钟头|hours?|hrs?|h)(?!\d)/i)
   if (hourMatch) return Math.round(parseFloat(hourMatch[1]) * 60)
-  const minMatch = intent.match(/(\d+)\s*(?:分钟|分|minutes?|mins?|m)\b/i)
+  const minMatch = intent.match(/(\d+)\s*(?:分钟|分|minutes?|mins?|m)(?!\d)/i)
   if (minMatch) return Math.round(parseFloat(minMatch[1]))
   return null
 }

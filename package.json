@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "tsx --test tests/*.test.ts",
     "smoke": "npm run build && IK_SMOKE=1 electron out/main/index.js",
     "preview:ui": "vite --config vite.preview.config.ts",
     "icons": "node scripts/gen-icons.mjs",
@@ -25,6 +26,7 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^4.0.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^7.3.8"
   },
