@@ -16,6 +16,7 @@ import { FocusMonitor } from './monitor'
 import { SessionController } from './session'
 import { Store } from './store'
 import { TrayController } from './tray'
+import { checkForUpdates, checkOnLaunch } from './updater'
 import { Windows } from './windows'
 
 if (process.env.IK_DATA_DIR) {
@@ -129,6 +130,8 @@ function buildMenu(): void {
           accelerator: 'CmdOrCtrl+,',
           click: () => windows.focusMain('settings')
         },
+        { type: 'separator' },
+        { label: '检查更新…', click: () => void checkForUpdates(true) },
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },
@@ -333,6 +336,7 @@ if (!singleInstance) {
     monitor.on('focus', (app_) => controller.handleFocus(app_))
     monitor.on('idle', (idle: boolean) => controller.setIdle(idle))
     applySettings(store.settings)
+    checkOnLaunch()
 
     if (process.env.IK_SMOKE === '1') await runSmoke()
 
