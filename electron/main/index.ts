@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GateResponse, SessionEndReason, Settings } from '../../shared/types'
 import { clampMinutes } from '../../shared/duration'
+import { installDiagnostics, openDiagnosticLog } from './diagnostics'
 import { buildPolicy, refinePolicyWithLlm } from './policy'
 import { FocusMonitor } from './monitor'
 import { SessionController } from './session'
@@ -132,6 +133,7 @@ function buildMenu(): void {
         },
         { type: 'separator' },
         { label: '检查更新…', click: () => void checkForUpdates(true) },
+        { label: '打开诊断日志', click: () => openDiagnosticLog() },
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },
@@ -314,6 +316,7 @@ if (!singleInstance) {
   app.on('second-instance', () => windows.focusMain())
 
   app.whenReady().then(async () => {
+    installDiagnostics()
     nativeTheme.themeSource = 'dark'
     app.setAboutPanelOptions({
       applicationName: 'Intent Keeper',
