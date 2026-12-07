@@ -2,6 +2,7 @@ import { Menu, Tray, app, nativeImage } from 'electron'
 import { join } from 'node:path'
 import type { AppState } from '../../shared/types'
 import type { SessionController } from './session'
+import { checkForUpdates } from './updater'
 import type { Windows } from './windows'
 
 function iconPath(): string {
@@ -94,6 +95,7 @@ export class TrayController {
         accelerator: 'CmdOrCtrl+,',
         click: () => this.windows.focusMain('settings')
       },
+      { label: '检查更新…', click: () => void checkForUpdates(true) },
       { label: '退出', role: 'quit' }
     )
 
