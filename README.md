@@ -76,9 +76,10 @@ The difference in one line: **not a Pomodoro timer — an intent-consistency gat
 - [x] Idle detection (`HIDIdleTime`) so time away from the desk isn't billed as app dwell
 - [x] Switch report: score, consistency, timeline, interrupt ranking, insights, recovery plan derived from the session's own switch pattern
 - [x] Attention ledger: 7-day invest/harvest split, 24-hour heat strip, per-app attribution, debt by hour
-- [x] Menu bar: countdown, quick stop, jump to report
+- [x] Menu bar: countdown, quick stop, jump to report, update check, diagnostic log
 - [x] Optional LLM tuning that **can only tighten the gate**, with automatic fallback to the local engine
-- [x] All data in a local JSON file, 60-day retention
+- [x] All data stored locally (append-only event log + small JSON state), 60-day retention
+- [x] Unit tests + CI on every push; signed/notarized builds when Apple credentials are configured; update checks from the menu; local crash log with no telemetry
 
 ## Architecture
 
@@ -91,7 +92,9 @@ electron/
     policy.ts    intent engine: sentence → archetype → policy (optional LLM tightening)
     catalog.ts   app catalogue: bundle id / name → category
     report.ts    report and ledger aggregation
-    store.ts     local JSON store (atomic writes, 60-day pruning)
+    store.ts     local store: JSON state + append-only NDJSON events, 60-day pruning
+    updater.ts   GitHub release update check (packaged builds only)
+    diagnostics.ts  local rolling crash log (never leaves the machine)
     windows.ts   cockpit window + frameless gate overlay
     tray.ts      menu bar
   preload/       minimal contextBridge API
