@@ -16,7 +16,7 @@
     "preview:ui": "vite --config vite.preview.config.ts",
     "icons": "node scripts/gen-icons.mjs",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder --mac"
+    "dist": "npm run build && electron-builder --mac --publish never"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
