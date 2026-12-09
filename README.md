@@ -64,12 +64,39 @@ The difference in one line: **not a Pomodoro timer — an intent-consistency gat
 4. **Review** — on finish (or early exit) you get consistency, switch count, longest streak, top interrupt sources, a timeline, per-app verdict toggles, and a recovery plan built from this session's switch pattern
 5. **Ledger** — a week of attention attributed to apps and hours, plus **attention debt**: which hour and which entry point keeps harvesting you. Browser time is marked as unattributable rather than claimed as certainty
 
+## Configuring the policy
+
+Three layers, cheapest first. Most days you only need the second one.
+
+| Layer | Where | Lifetime |
+| --- | --- | --- |
+| Whitelist for this session | gate card → *Whitelist for this session* | until the session ends |
+| Permanent allowlist | Settings → 常驻白名单 | every session, every intent |
+| Category rule | `electron/main/policy.ts` → `PROFILES` | every session of that archetype |
+
+The permanent allowlist accepts three shapes, because you type whatever you know:
+
+- the name from the Dock — `WPS Office`
+- an exact bundle id — `com.workbuddy.workbuddy-ai`
+- a bundle id family — `com.kingsoft.wpsoffice` also covers `com.kingsoft.wpsoffice.mac`
+
+A workflow that legitimately alternates between two apps should never see the
+gate. Polishing a deck is the canonical case: the document lives in WPS, the
+rewrite happens in an assistant, and every switch between them is the work
+itself. Both are classified as **workbench** (`focus`) and pass through, while
+messaging stays in *ask first* and feeds stay in *defer*.
+
+If an app is genuinely part of a task the built-in table does not know yet, add
+it to the permanent allowlist instead of editing `catalog.ts` — the table only
+exists to make the common case work with zero setup.
+
 ## What the MVP does
 
 - [x] Intent input with duration parsing (`90 minutes`, `1.5 hours` inline), plus presets and a custom length — **5 minutes minimum**, 600 maximum
 - [x] Local intent engine: 7 task archetypes × 9 app categories, with a readable rationale for every rule
 - [x] Frontmost app monitoring via `lsappinfo` — **no accessibility permission, no screen capture**
 - [x] Two-tier gate: non-focus-stealing nudge for "ask first", full overlay for "defer", keyboard `1·2·3`, auto-defer fallback
+- [x] Permanent allowlist by app name, exact bundle id or bundle id family, so a two-app workflow (deck in WPS, assistant alongside) never sees the gate
 - [x] After deferring, reactivates your previous app (`open -b`), escalates repeated attempts, and hands the deferred entries back in the report
 - [x] Pause 10/30 minutes and automatic quiet during meetings (bundle-id based, no new permission)
 - [x] Browser time marked `≈` as unattributable; per-app verdict corrections flow into both report and ledger

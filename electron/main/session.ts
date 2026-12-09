@@ -14,7 +14,7 @@ import type {
   SessionEndReason,
   SessionSummary
 } from '../../shared/types'
-import { describeApp, isMeetingApp, isSelf } from './catalog'
+import { describeApp, isAllowlisted, isMeetingApp, isSelf } from './catalog'
 import { buildLedger, buildReport } from './report'
 import type { FocusMonitor } from './monitor'
 import type { Store } from './store'
@@ -372,8 +372,8 @@ export class SessionController {
   private decide(app: AppInfo): GateAction {
     const session = this.current
     if (!session) return 'allow'
-    if (this.store.settings.globalAllowlist.includes(app.bundleId)) return 'allow'
-    if (session.allowlist.includes(app.bundleId)) return 'allow'
+    if (isAllowlisted(this.store.settings.globalAllowlist, app)) return 'allow'
+    if (isAllowlisted(session.allowlist, app)) return 'allow'
     const until = this.tempAllow.get(app.bundleId)
     if (until && until > Date.now()) return 'allow'
     if (app.category === 'system') return 'allow'

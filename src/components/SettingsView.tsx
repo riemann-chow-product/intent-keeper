@@ -17,7 +17,9 @@ export function SettingsView({ settings, dataDir, onChange }: Props) {
   const addAllow = () => {
     const value = allowInput.trim()
     if (!value) return
-    if (!settings.globalAllowlist.includes(value)) {
+    // Bundle ids are case-insensitive, so `Terminal` and `terminal` are one entry.
+    const exists = settings.globalAllowlist.some((item) => item.trim().toLowerCase() === value.toLowerCase())
+    if (!exists) {
       onChange({ globalAllowlist: [...settings.globalAllowlist, value] })
     }
     setAllowInput('')
@@ -93,8 +95,10 @@ export function SettingsView({ settings, dataDir, onChange }: Props) {
           </div>
           <div className="setting-text">
             <span>
-              这些应用永远不触发守门。填应用名或 bundle id 都可以，例如 <code className="mono">Terminal</code> 或{' '}
-              <code className="mono">com.apple.Terminal</code>。
+              这些应用永远不触发守门。应用名、完整 bundle id 或 bundle id 前缀都可以，例如{' '}
+              <code className="mono">WPS Office</code>、<code className="mono">com.workbuddy.workbuddy-ai</code> 或{' '}
+              <code className="mono">com.kingsoft.wpsoffice</code>（前缀会覆盖同一系列的所有变体，如{' '}
+              <code className="mono">.mac</code>）。
             </span>
           </div>
           <div className="allow-editor">

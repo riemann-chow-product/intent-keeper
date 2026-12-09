@@ -69,7 +69,14 @@ const CATALOG: CatalogEntry[] = [
   { match: ['com.microsoft.VSCode', 'com.apple.dt.Xcode', 'com.jetbrains.', 'com.sublimetext', 'com.todesktop.', 'com.cursor.Cursor', 'dev.zed.Zed'], name: '编辑器', category: 'focus' },
   { match: ['com.apple.finder'], name: '访达', category: 'system' },
   { match: ['com.apple.Preview', 'com.apple.Photos'], name: '预览', category: 'focus' },
-  { match: ['com.apple.iWork.Pages', 'com.apple.iWork.Numbers', 'com.apple.iWork.Keynote', 'com.microsoft.Word', 'com.microsoft.Excel', 'com.microsoft.Powerpoint', 'com.kingsoft.wpsoffice', 'com.electron.wps'], name: '文档', category: 'focus' },
+  // Office suites ship a bundle id per build: WPS is `com.kingsoft.wpsoffice.mac`
+  // on current macOS builds, `com.kingsoft.wpsoffice` on older ones. An exact
+  // match would leave the .mac variant unclassified and gate it as unknown.
+  { match: ['com.apple.iWork.Pages', 'com.apple.iWork.Numbers', 'com.apple.iWork.Keynote', 'com.microsoft.Word', 'com.microsoft.Excel', 'com.microsoft.Powerpoint', 'com.kingsoft.wpsoffice', 'com.kingsoft.wpsoffice.', 'com.kingsoft.office.', 'com.electron.wps'], name: '文档', category: 'focus' },
+  // AI assistants are part of the workbench now: writing a deck or a diff
+  // alternates between the document and the assistant, and gating that switch
+  // would interrupt the exact flow the session is trying to protect.
+  { match: ['com.workbuddy.', 'com.openai.chat', 'com.anthropic.claudefordesktop', 'ai.perplexity.', 'com.exdoubao.', 'com.microsoft.copilot'], name: 'AI 助手', category: 'focus' },
   { match: ['com.figma.Desktop', 'com.bohemiancoding.sketch3', 'com.adobe.', 'com.linear'], name: '设计', category: 'focus' },
   { match: ['notion.id', 'md.obsidian', 'com.evernote', 'com.apple.Notes', 'com.logseq'], name: '笔记', category: 'focus' },
   { match: ['com.apple.mail', 'com.microsoft.Outlook', 'com.readdle.smartemail'], name: '邮件', category: 'comms' },
@@ -140,6 +147,32 @@ export function describeApp(bundleId: string, name: string): AppInfo {
   }
 }
 
+/**
+ * One allowlist entry can be written three ways, because the user types what
+ * they happen to know:
+ *
+ *  - the name they see in the Dock:  `WPS Office`
+ *  - an exact bundle id:             `com.workbuddy.workbuddy-ai`
+ *  - a bundle id family:             `com.kingsoft.wpsoffice` (covers `.mac`)
+ *
+ * Matching the exact bundle id alone made the settings field silently useless:
+ * a name never matched, and a family prefix never matched either, so the app
+ * kept gating while the user believed it was allowed. A silently ignored
+ * allowlist is worse than no allowlist.
+ */
+export function allowlistMatches(entry: string, app: { bundleId: string; name: string }): boolean {
+  const value = entry.trim().toLowerCase().replace(/\.$/, '')
+  if (!value) return false
+  const bundleId = app.bundleId.toLowerCase()
+  if (bundleId === value) return true
+  if (bundleId.startsWith(`${value}.`)) return true
+  return app.name.trim().toLowerCase() === value
+}
+
+export function isAllowlisted(entries: string[], app: { bundleId: string; name: string }): boolean {
+  return entries.some((entry) => allowlistMatches(entry, app))
+}
+
 /** Apps we can show in the policy card even before the user opens them. */
 export const SAMPLE_APPS: Record<string, string[]> = {
   comms: ['微信', '飞书', 'Slack'],
@@ -148,7 +181,7 @@ export const SAMPLE_APPS: Record<string, string[]> = {
   shopping: ['淘宝', '京东'],
   news: ['Apple News', '知乎'],
   reference: ['Safari', 'Chrome'],
-  focus: ['编辑器', '终端', '备忘录'],
+  focus: ['编辑器', '终端', 'WPS', 'AI 助手'],
   system: ['访达'],
   unknown: []
 }
